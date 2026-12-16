@@ -1,4 +1,4 @@
-// 全体の流れ：タイトル → 行き先 → 工房と市場 → 結果
+// 全体の流れ：タイトル → 行き先 → 工房と市場 → 親方の試験 → 結果
 (function () {
   const B = DENTOME.balance, E = DENTOME.engine, S = DENTOME.sound, FX = DENTOME.effects;
   const r = DENTOME.text.ruby, num = DENTOME.text.num, multText = DENTOME.text.mult;
@@ -54,12 +54,12 @@
     screen.style.animation = "";
   }
 
-  async function banner(flow, title, sub, kind) {
+  async function banner(flow, title, sub, kind, ms) {
     const el = document.createElement("div");
     el.className = "banner " + (kind || "");
     el.innerHTML = "<div><h2>" + r(title) + "</h2><p>" + r(sub) + "</p></div>";
     screen.appendChild(el);
-    await wait(flow, B.bannerMs);
+    await wait(flow, ms || B.bannerMs);
     el.remove();
   }
 
@@ -70,7 +70,9 @@
     S.bgm("bgmTitle");
     show(
       '<button class="title-tap" data-pick="start" type="button">' +
-        '<span class="title-icons">' + DENTOME.treasures.slice(0, 5).map(icon).join("") + "</span>" +
+        '<span class="title-icons">' + ["t-shikki-kasane", "t-inden-urushi", "t-megane-titan", "t-crystal-kenma", "t-grape-1300"].map(function (id) {
+          return icon(DENTOME.treasures.find(function (d) { return d.id === id; }));
+        }).join("") + "</span>" +
         '<span class="logo">伝toMe</span><span class="logo-yomi">でんとーみー</span>' +
         '<span class="title-sub">' + r("{工芸|こうげい}をめぐる{旅|たび}") + "</span>" +
         '<span class="title-go">タップしてスタート</span>' +
@@ -118,7 +120,7 @@
     const t = E.createTrip(city.id);
     for (;;) {
       await workshop(flow, t, city);
-      if (!E.isCleared(t) || E.isLastWorkshop(t)) break;
+      if (!E.isCleared(t) || E.isExam(t)) break;
       await market(flow, t);
       E.goNextWorkshop(t);
     }
@@ -152,58 +154,123 @@
     document.querySelectorAll(".pin").forEach(function (p) { p.classList.toggle("on", p.id === "pin-" + city.id); });
   }
 
-  // ---------- 工房 ----------
+  // ---------- 工房と、親方の試験 ----------
   async function workshop(flow, t, city) {
+    const exam = E.isExam(t);
+    S.bgm(exam ? "bgmExam" : "bgmTrip");
     show(
-      '<div class="quota"><p><span>' + r("{得点|とくてん}") + ' <b id="shop-score">0</b></span><span>ノルマ <b>' + num(E.quota(t)) + '</b></span></p>' +
-        '<div class="bar"><i id="quota-bar"></i></div></div>' +
+      '<div class="quota"><i id="quota-bar"></i><p><b id="shop-score">0</b><span>ノルマ <b>' + num(E.quota(t)) + "</b></span></p></div>" +
+      '<div class="stage"><div class="owned" id="owned">' + t.treasures.map(function (x) { return '<div class="slot">' + icon(x.data) + "</div>"; }).join("") + "</div>" +
+        '<div class="score" id="score"></div></div>' +
       '<div class="timer"><div class="bar"><i id="time-bar"></i></div><b id="time-num"></b></div>' +
-      '<div class="score" id="score"></div>' +
       '<div class="paper" id="paper"></div>' +
       '<div class="choices" id="choices"></div>' +
-      '<div class="slots" id="slots">' + slots(t) + "</div>", "shop");
-    place.innerHTML = r(city.name);
-    clearScore(t);
-    await banner(flow, (t.workshop + 1) + "つ{目|め}の{工房|こうぼう}", "ノルマ " + num(E.quota(t)) + "{点|てん}");
+      '<div class="hand" id="hand"></div>', exam ? "shop exam" : "shop");
+    const name = exam ? "{親方|おやかた}の{試験|しけん}" : "{工房|こうぼう}" + (t.workshop + 1);
+    place.innerHTML = r(exam ? name : city.name);
+    renderHand(t, false);
+    if (exam) {
+      S.play("examStart");
+      FX.shake($("app"), 8);
+      await banner(flow, name, t.exam.name + "：" + t.exam.text, "master", B.examBannerMs);
+    } else {
+      await banner(flow, (t.workshop + 1) + "つ{目|め}の{工房|こうぼう}", "ノルマ " + num(E.quota(t)) + "{点|てん}");
+    }
 
     for (t.number = 0; t.number < B.questionsPerWorkshop; t.number++) {
-      place.innerHTML = r(city.name) + "<small>" + r("{工房|こうぼう}" + (t.workshop + 1) + "　{問|もん}" + (t.number + 1) + "/" + B.questionsPerWorkshop) + "</small>";
+      const count = "{問|もん}" + (t.number + 1) + "/" + B.questionsPerWorkshop;
+      place.innerHTML = exam ? r(name) + "<small>" + r(count) + "</small>"
+        : r(city.name) + "<small>" + r(name + "　" + count) + "</small>";
       await question(flow, t);
     }
 
     if (E.isCleared(t)) {
       S.play("quotaClear");
       FX.burst($("quota-bar"), 40, 10);
-      await banner(flow, "ノルマ{達成|たっせい}！", num(t.workshopScore) + "{点|てん}", "win");
+      await banner(flow, exam ? "{合格|ごうかく}！" : "ノルマ{達成|たっせい}！", num(t.workshopScore) + "{点|てん}", "win");
     } else {
       S.play("quotaFail");
       await banner(flow, "ノルマに{届|とど}かず…", "あと " + num(E.quota(t) - t.workshopScore) + "{点|てん}", "lose");
     }
   }
 
-  function clearScore(t) {
+  // 答える前の「基本点 × 倍率」と、その下のひとこと
+  function showCalc(t, note) {
+    const p = E.preview(t);
     $("score").innerHTML =
-      '<div class="calc"><span class="point" id="point">' + B.basePoint[t.workshop] + '</span><i>×</i><span class="mult" id="mult">1</span></div>' +
-      '<div class="step" id="step">' + (t.combo >= 1 ? t.combo + r("{問|もん}{連続|れんぞく}{正解中|せいかいちゅう}") : "") + "</div>";
+      '<div class="calc"><span class="point" id="point">' + num(p.point) + '</span><i>×</i><span class="mult" id="mult">' + multText(p.mult) + "</span></div>" +
+      '<div class="step" id="step">' + r(note || "") + "</div>";
+  }
+
+  function showShopScore(t, before) {
+    FX.countUp($("shop-score"), before, t.workshopScore, 350);
+    const bar = $("quota-bar");
+    bar.style.width = Math.min(100, 100 * t.workshopScore / E.quota(t)) + "%";
+    bar.classList.toggle("full", E.isCleared(t));
+  }
+
+  // 手札。active が false の間（答えたあとなど）は使えない
+  function renderHand(t, active) {
+    let html = "";
+    for (let i = 0; i < B.handMax; i++) {
+      const c = t.hand[i];
+      html += !c ? '<div class="fuda empty"></div>'
+        : '<button class="fuda ' + c.craft + (active && E.canUse(t, c) ? "" : " off") + '" data-card="' + i + '" type="button">' +
+          "<small>" + r(c.name) + "</small><b>" + r(c.short) + "</b></button>";
+    }
+    $("hand").innerHTML = html;
+  }
+
+  function firstNote(t, cur) {
+    if (cur.retry) return "もう{一度|いちど}！ {正解|せいかい}で{得点|とくてん}アップ";
+    if (t.answered === 0) return "{下|した}のカードは、タップで{使|つか}えるよ";
+    if (E.isExam(t) && t.number === 0) return t.exam.name;
+    return t.combo >= 1 ? t.combo + "{問|もん}{連続|れんぞく}{正解中|せいかいちゅう}" : "";
   }
 
   async function question(flow, t) {
     const cur = E.nextQuestion(t);
-    clearScore(t);
+    showCalc(t, firstNote(t, cur));
     $("paper").className = "paper";
     $("paper").innerHTML = "<p>" + r(cur.question.q) + "</p>";
     $("choices").innerHTML = cur.choices.map(function (c, i) {
       return '<button class="choice" data-pick="' + i + '" type="button">' + "<span>" + r(c.text) + "</span></button>";
     }).join("");
+    const buttons = Array.from($("choices").children);
+    renderHand(t, true);
 
-    const got = await Promise.race([waitPick(flow), countdown(flow, cur.limit)]);
+    // 手札を使う（答えるまでの間、何枚でも使える）
+    let lastTap = performance.now();
+    function onCard(e) {
+      if (!flow.alive()) return screen.removeEventListener("click", onCard);
+      const b = e.target.closest("[data-card]");
+      if (!b || !clock.on || performance.now() - lastTap < TAP_GUARD) return;
+      const card = t.hand[b.dataset.card];
+      if (!E.canUse(t, card)) return FX.shake(b, 4);
+      lastTap = performance.now();
+      const before = t.workshopScore;
+      FX.burst(b, 18, 7);
+      const gained = E.useCard(t, Number(b.dataset.card));
+      S.play("card");
+      cur.choices.forEach(function (c, i) {
+        if (c.removed) { buttons[i].classList.add("gone"); buttons[i].removeAttribute("data-pick"); }
+      });
+      showCalc(t, card.name + (gained ? " +" + num(gained) + "{点|てん}" : "：" + card.short));
+      FX.pop($(card.effect.type === "baseAdd" ? "point" : "mult"));
+      if (gained) showShopScore(t, before);
+      renderHand(t, true);
+    }
+    screen.addEventListener("click", onCard);
+
+    const got = await Promise.race([waitPick(flow), countdown(flow, cur)]);
+    screen.removeEventListener("click", onCard);
     const choice = got.button ? null : cur.choices[got.dataset.pick];
     const seconds = clock.stop();
     const before = t.workshopScore;
     const res = E.answer(t, choice, seconds);
 
     // 押した瞬間に、正解・不正解を見せる
-    const buttons = Array.from($("choices").children);
+    renderHand(t, false);
     cur.choices.forEach(function (c, i) {
       buttons[i].removeAttribute("data-pick");
       buttons[i].classList.add(c.right ? "right" : c === choice ? "wrong" : "dim");
@@ -211,53 +278,62 @@
     $("paper").className = "paper " + (res.correct ? "ok" : "ng");
     $("paper").innerHTML = "<h3>" + r(res.correct ? "{正解|せいかい}！" : choice ? "おしい！" : "{時間切|じかんぎ}れ") + "</h3><p>" + r(cur.question.explain) + "</p>";
 
+    const keeper = res.saved === undefined ? null : t.treasures[res.saved].data;
     if (res.correct) {
       S.play("correct");
       FX.pop(buttons[cur.choices.indexOf(choice)], 1.04);
-      await scoreShow(flow, t, res, before);
+      await scoreShow(flow, t, res, before, res.grow ? t.treasures[res.grow.index].data.name + " {基本点|きほんてん}+" + num(res.grow.add) : "");
     } else {
       S.play("wrong");
       FX.shake(screen, 5);
-      $("score").innerHTML = '<div class="gain zero">0' + r("{点|てん}") + "</div>";
+      if (keeper) { fire(res.saved); FX.burst($("owned").children[res.saved], 24, 7); }
+      if (res.gained) {
+        await scoreShow(flow, t, res, before, keeper.name + "が{守|まも}った！");
+      } else {
+        const note = keeper ? keeper.name + "が{倍率|ばいりつ}を{守|まも}った！" : t.nextMult < 1 ? "{次|つぎ}の{問題|もんだい}は{得点|とくてん}が{半分|はんぶん}…" : "";
+        $("score").innerHTML = '<div class="gain zero">0' + r("{点|てん}") + '</div><div class="step">' + r(note) + "</div>";
+      }
     }
     await wait(flow, B.explainMs);
   }
 
+  // お宝の絵をはねさせる
+  function fire(index) {
+    const el = $("owned").children[index];
+    el.classList.remove("fire"); void el.offsetWidth; el.classList.add("fire");
+    return el;
+  }
+
   // 得点の演出：基本点 → 連続正解 → お宝が1つずつ発動 → 合計がはじける
-  async function scoreShow(flow, t, res, before) {
+  async function scoreShow(flow, t, res, before, note) {
     const pace = Math.min(B.stepMs, (B.scoreAnimMs - 150) / (res.steps.length + 1));
-    let fast = false;
-    $("point").textContent = num(res.point);
+    $("score").innerHTML = '<div class="calc"><span class="point" id="point">' + num(res.point) + '</span><i>×</i><span class="mult" id="mult">1</span></div><div class="step" id="step"></div>';
     FX.pop($("point"));
-    $("step").innerHTML = "";
-    fast = await wait(flow, pace);
+    let fast = await wait(flow, pace);
     for (let i = 0; i < res.steps.length && !fast; i++) {
       const s = res.steps[i];
       let label;
       if (s.kind === "treasure") {
-        const slot = $("slots").children[s.index];
-        label = t.treasures[s.index].data.skill;
-        slot.classList.remove("fire"); void slot.offsetWidth; slot.classList.add("fire");
-        FX.burst(slot, 8 + i * 2, 5 + i);
+        label = t.treasures[s.index].data.name;
+        FX.burst(fire(s.index), 8 + i * 2, 5 + i);
       } else {
-        label = s.kind === "combo" ? s.combo + "{問|もん}{連続|れんぞく}" : DENTOME.tagNames[s.tag] + "そろい";
+        label = s.kind === "combo" ? s.combo + "{問|もん}{連続|れんぞく}"
+          : s.kind === "set" ? DENTOME.tagNames[s.tag] + "そろい"
+          : s.kind === "card" ? "カード" : "{前|まえ}のまちがい";
       }
       S.play("treasure", i);
-      $("step").innerHTML = r(label) + " <b>×" + multText(s.by) + "</b>";
+      $("step").innerHTML = r(label) + " <b>" + s.op + multText(s.by) + "</b>";
       $("mult").textContent = multText(s.mult);
-      FX.pop($("mult"), 1.3 + i * 0.08);
+      FX.pop($("mult"), Math.min(1.7, 1.3 + i * 0.08));
       fast = await wait(flow, pace);
     }
     // 点が大きいほど、派手にする
-    const big = Math.max(0, Math.log10(res.gained) - 1.5);
-    $("score").innerHTML = '<div class="gain" style="--big:' + Math.min(1, big / 3) + '">+' + num(res.gained) + "</div>";
+    const big = Math.max(0, Math.log10(Math.max(1, res.gained)) - 1.5);
+    $("score").innerHTML = '<div class="gain" style="--big:' + Math.min(1, big / 3) + '">+' + num(res.gained) + '</div><div class="step">' + r(note) + "</div>";
     FX.burst($("score"), Math.round(14 + big * 30), 6 + big * 3);
     if (big > 1) FX.shake($("app"), big * 3);
     S.play("total");
-    FX.countUp($("shop-score"), before, t.workshopScore, 350);
-    const bar = $("quota-bar");
-    bar.style.width = Math.min(100, 100 * t.workshopScore / E.quota(t)) + "%";
-    bar.classList.toggle("full", E.isCleared(t));
+    showShopScore(t, before);
   }
 
   // ---------- 制限時間 ----------
@@ -265,7 +341,7 @@
     on: false, seconds: 0,
     stop: function () { this.on = false; return this.seconds; }
   };
-  function countdown(flow, limit) {
+  function countdown(flow, cur) {
     return new Promise(function (done) {
       let last = performance.now(), beep = 4;
       clock.on = true; clock.seconds = 0;
@@ -275,8 +351,8 @@
         // 設定を開いている間と、ほかのアプリを見ている間は止まる
         if (panel.hidden) clock.seconds += Math.min(0.1, Math.max(0, now - last) / 1000);
         last = now;
-        const left = Math.max(0, limit - clock.seconds);
-        bar.style.width = 100 * left / limit + "%";
+        const left = Math.max(0, cur.limit - clock.seconds);   // カードで時間がふえることがある
+        bar.style.width = 100 * left / cur.limit + "%";
         bar.classList.toggle("hurry", left <= 5);
         text.textContent = Math.ceil(left);
         if (Math.ceil(left) < beep && left > 0) { beep = Math.ceil(left); S.play("tick"); }
@@ -293,35 +369,34 @@
     for (let i = 0; i < B.maxTreasures; i++) html += '<div class="slot">' + (t.treasures[i] ? icon(t.treasures[i].data) : "") + "</div>";
     return html;
   }
-  function tags(d) {
-    return d.tags.map(function (g) { return '<span class="tag">' + r(DENTOME.tagNames[g]) + "</span>"; }).join("");
+  function badges(item) {
+    if (item.type === "card") return '<span class="tag card-tag">カード ' + r(B.cardCopies + "{枚|まい}") + "</span>";
+    return item.data.tags.map(function (g) { return '<span class="tag">' + r(DENTOME.tagNames[g]) + "</span>"; }).join("");
   }
 
   async function market(flow, t) {
     S.bgm("bgmMarket");
-    place.innerHTML = r(t.workshop + 1 + "つ{目|め}の{工房|こうぼう}のあと");
+    place.innerHTML = r("{市場|いちば}") + "<small>" + r("1つ{選|えら}ぼう") + "</small>";
     const offer = E.marketOffer(t);
     show(
-      '<h1 class="heading">' + r("{市場|いちば}") + "<small>" + r("お{宝|たから}を1つ{選|えら}ぼう") + "</small></h1>" +
-      '<div class="goods">' + offer.map(function (d, i) {
-        const set = E.wouldSet(t, d);
-        return '<button class="good" data-pick="' + i + '" type="button">' + icon(d) +
+      '<div class="slots" id="slots">' + slots(t) + "</div>" +
+      '<div class="goods">' + offer.map(function (item, i) {
+        const d = item.data, set = item.type === "treasure" && E.wouldSet(t, d);
+        return '<button class="good ' + item.type + (d.city === "hidden" ? " rare" : "") + '" data-pick="' + i + '" type="button">' + icon(d) +
           "<span><b>" + r(d.name) + "</b>" +
-          '<em class="skill">' + r("「" + d.skill + "」") + tags(d) + "</em>" +
+          '<em class="tags">' + (d.city === "hidden" ? '<span class="tag rare-tag">' + r("{隠|かく}しお{宝|たから}") + "</span>" : "") + badges(item) + "</em>" +
           '<em class="effect">' + r(d.text) + "</em>" +
-          '<em class="trait">' + r(d.trait) + "</em>" +
+          '<em class="fact">' + r(d.fact) + "</em>" +
           (set ? '<em class="set">' + r(DENTOME.tagNames[set] + "そろい！ さらに ×" + B.tagSetMult) + "</em>" : "") +
           "</span></button>";
-      }).join("") + "</div>" +
-      '<div class="slots" id="slots">' + slots(t) + "</div>", "market");
+      }).join("") + "</div>", "market");
     const b = await waitPick(flow);
-    E.takeTreasure(t, offer[b.dataset.pick]);
+    E.take(t, offer[b.dataset.pick]);
     S.play("getItem");
     b.classList.add("taken");
     $("slots").innerHTML = slots(t);
     FX.burst(b.querySelector("img"), 30, 8);
     await wait(flow, 500);
-    S.bgm("bgmTrip");
   }
 
   // ---------- 結果 ----------
@@ -332,7 +407,7 @@
     S.bgm(null);
     S.play("result");
     show(
-      '<h1 class="heading">' + r(clear ? "{旅|たび}を{達成|たっせい}！" : (t.workshop + 1) + "つ{目|め}の{工房|こうぼう}まで") + "</h1>" +
+      '<h1 class="heading">' + r(clear ? "{親方|おやかた}に{認|みと}められた！" : E.isExam(t) ? "{親方|おやかた}の{試験|しけん}まで" : (t.workshop + 1) + "つ{目|め}の{工房|こうぼう}まで") + "</h1>" +
       '<div class="final"><b id="final">0</b>' + r("{点|てん}") + "</div>" +
       '<p class="facts">' + r("{正解|せいかい} " + t.correctCount + "/" + t.answered + "{問|もん}　{最高|さいこう}の1{問|もん} " + num(t.best) + "{点|てん}") + "</p>" +
       '<div class="slots">' + slots(t) + "</div>" +

@@ -74,6 +74,8 @@ DENTOME.sound = (function () {
     quotaClear: function () { [523, 587, 659, 784, 1047].forEach(function (f, i) { tone(f, i * 0.08, 0.3, "triangle", 0.18); }); },
     quotaFail:  function () { [392, 330, 262].forEach(function (f, i) { tone(f, i * 0.16, 0.35, "triangle", 0.16); }); },
     getItem:    function () { tone(659, 0, 0.12, "triangle", 0.2); tone(988, 0.07, 0.35, "triangle", 0.2); },
+    card:       function () { tone(330, 0, 0.16, "triangle", 0.18, 880); tone(1319, 0.1, 0.2, "sine", 0.12); },
+    examStart:  function () { [0, 0.22, 0.38, 0.5].forEach(function (d) { tone(98, d, 0.3, "sine", 0.4, 55); }); tone(294, 0.6, 0.7, "triangle", 0.16); tone(440, 0.6, 0.7, "triangle", 0.12); },
     result:     function () { [392, 523, 659, 784].forEach(function (f, i) { tone(f, i * 0.1, 0.6, "triangle", 0.14); }); }
   };
 

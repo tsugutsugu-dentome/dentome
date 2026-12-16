@@ -2,6 +2,7 @@
 window.DENTOME = window.DENTOME || {};
 DENTOME.engine = (function () {
   const B = DENTOME.balance;
+  const LAST = B.quota.length - 1;      // 最後は親方の試験
 
   function shuffle(list) {
     const a = list.slice();
@@ -11,74 +12,186 @@ DENTOME.engine = (function () {
     }
     return a;
   }
+  function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
 
+  // ---------- 旅の始まり ----------
   function createTrip(cityId) {
-    return {
+    const trip = {
       cityId: cityId,
-      workshop: 0,            // 今いる工房（0 が1つ目）
+      workshop: 0,            // 今いる工房（0 が1つ目、LAST が親方の試験）
       number: 0,              // 工房の中で何問目か（0 が1問目）
       score: 0,               // 旅全体の点
       workshopScore: 0,       // 今の工房の点（ノルマとくらべる）
+      workshopCorrect: 0,     // 今の工房で正解した数
+      perfectBefore: false,   // ひとつ前の工房で全問正解したか
       combo: 0,               // 続けて正解した数
       best: 0,                // 1問でとった一番高い点
+      lastGained: 0,          // ひとつ前の問題でとった点
+      nextMult: 1,            // 次の問題だけにかかる倍率（逆文字カードの失敗）
       correctCount: 0,
       answered: 0,
-      treasures: [],          // { data: お宝, stack: 積み重なった回数 }
+      treasures: [],          // { data, stack: 重ねた回数, bonus: ふえた基本点, used: 使った回数 }
+      draw: [], hand: [], discard: [],   // 山札・手札・使い終わったカード
       usedIds: {},            // この旅で出した問題
       mistakes: [],           // まちがえた問題（ふりかえり用）
+      retried: {},            // もう一度出した問題
+      exam: pick(DENTOME.exams),
       current: null
     };
+    trip.draw = shuffle(B.startDeck.map(function (id) {
+      return DENTOME.cards.find(function (c) { return c.id === id; });
+    }));
+    drawCards(trip, B.handMax);
+    return trip;
   }
 
-  // 工房の番号に合う難しさの問題を選ぶ。足りなければ近い難しさから選ぶ
+  function isExam(trip) { return trip.workshop === LAST; }
+  function examRule(trip) { return isExam(trip) ? trip.exam.rule : {}; }
+  function quota(trip) { return B.quota[trip.workshop]; }
+  function isCleared(trip) { return trip.workshopScore >= quota(trip); }
+
+  function goNextWorkshop(trip) {
+    trip.perfectBefore = trip.workshopCorrect === B.questionsPerWorkshop;
+    trip.workshop++;
+    trip.number = 0;
+    trip.workshopScore = 0;
+    trip.workshopCorrect = 0;
+    trip.treasures.forEach(function (t) { if (t.data.effect.type === "missGuardPerStage") t.used = 0; });
+    if (examRule(trip).reset) resetMult(trip);
+  }
+
+  function resetMult(trip) {
+    trip.combo = 0;
+    trip.treasures.forEach(function (t) { t.stack = 0; });
+  }
+
+  // ---------- 問題 ----------
   function nextQuestion(trip) {
-    const level = trip.workshop + 1;
-    const pool = DENTOME.questions.filter(function (q) {
-      return q.city === trip.cityId && !trip.usedIds[q.id];
-    });
-    const q = shuffle(pool).sort(function (a, b) {
-      return Math.abs(a.level - level) - Math.abs(b.level - level);
-    })[0];
-    trip.usedIds[q.id] = true;
+    if (trip.answered > 0) drawCards(trip, B.drawPerQuestion);
+    const retry = trip.number === 0 && retryTarget(trip);
+    let q = retry;
+    if (retry) {
+      trip.retried[retry.id] = true;
+    } else {
+      // 工房の番号に合う難しさの問題を選ぶ。足りなければ近い難しさから選ぶ
+      const level = Math.min(3, trip.workshop + 1);
+      q = shuffle(DENTOME.questions.filter(function (x) {
+        return x.city === trip.cityId && !trip.usedIds[x.id];
+      })).sort(function (a, b) {
+        return Math.abs(a.level - level) - Math.abs(b.level - level);
+      })[0];
+      trip.usedIds[q.id] = true;
+    }
+    const extra = trip.treasures.reduce(function (sec, t) {
+      return sec + (t.data.effect.type === "timeAndMult" ? t.data.effect.seconds : 0);
+    }, 0);
     trip.current = {
       question: q,
-      choices: shuffle(q.choices.map(function (text, i) { return { text: text, right: i === 0 }; })),
-      limit: timeLimit(trip)
+      retry: !!retry,
+      choices: shuffle(q.choices.map(function (text, i) { return { text: text, right: i === 0, removed: false }; })),
+      limit: (B.timeLimit[trip.workshop] + extra) * (examRule(trip).timeRatio || 1),
+      baseAdd: 0, mult: 1, repeat: 0, penalty: 1,   // この問題で使ったカードの効果
+      cards: []
     };
     return trip.current;
   }
 
-  function timeLimit(trip) {
-    return trip.treasures.reduce(function (sec, t) {
-      return sec + (t.data.effect.type === "time" ? t.data.effect.sec : 0);
-    }, B.timeLimit[trip.workshop]);
+  // 「はんこの補刀」を持っていれば、もう一度出す問題を返す
+  function retryTarget(trip) {
+    if (!findTreasure(trip, "retryWrong")) return null;
+    const m = trip.mistakes.find(function (x) { return !trip.retried[x.question.id]; });
+    return m ? m.question : null;
   }
 
-  // お宝1つの倍率。1 なら「今回は発動しない」
-  function treasureMult(trip, t, seconds) {
-    const e = t.data.effect;
-    switch (e.type) {
-      case "stack":     return Math.pow(e.mult, t.stack);
-      case "fast":      return seconds <= e.sec ? e.mult : 1;
-      case "last":      return trip.number === B.questionsPerWorkshop - 1 ? e.mult : 1;
-      case "late":      return e.mults[trip.workshop];
-      case "combo":     return 1 + e.per * trip.combo;
-      case "tagCount":  return Math.pow(e.mult, countTag(trip, e.tag));
-      case "time":
-      case "retrigger": return e.mult;
+  // ---------- 手札 ----------
+  function drawCards(trip, n) {
+    for (let i = 0; i < n && trip.hand.length < B.handMax; i++) {
+      if (!trip.draw.length) { trip.draw = shuffle(trip.discard); trip.discard = []; }
+      if (!trip.draw.length) return;
+      trip.hand.push(trip.draw.pop());
     }
-    return 1;
   }
 
+  function canUse(trip, card) {
+    if (examRule(trip).noCards) return false;
+    const e = card.effect;
+    if (e.type === "copyLastScore") return trip.lastGained > 0;
+    if (e.type === "retriggerTreasures") return trip.treasures.length > 0;
+    if (e.type === "removeWrongChoice") return trip.current.choices.filter(function (c) { return !c.removed; }).length > 2;
+    return true;
+  }
+
+  // 手札の index 番目を使う。点がすぐ入るカードなら、その点を返す
+  function useCard(trip, index) {
+    const card = trip.hand[index], cur = trip.current, e = card.effect;
+    trip.hand.splice(index, 1);
+    cur.cards.push(card);
+    let gained = 0;
+    switch (e.type) {
+      case "removeWrongChoice":
+        shuffle(cur.choices.filter(function (c) { return !c.right && !c.removed; }))
+          .slice(0, e.count).forEach(function (c) { c.removed = true; });
+        break;
+      case "comboAdd":           trip.combo += e.add; break;
+      case "baseAdd":            cur.baseAdd += e.add; break;
+      case "timeAdd":            cur.limit += e.seconds; break;
+      case "retriggerTreasures": cur.repeat += e.count; break;
+      case "questionMult":       cur.mult *= e.mult; break;
+      case "riskyMult":          cur.mult *= e.mult; cur.penalty = Math.min(cur.penalty, e.penaltyNextMult); break;
+      case "copyLastScore":
+        gained = trip.lastGained;
+        trip.score += gained; trip.workshopScore += gained;
+        break;
+      case "redrawHand":
+        trip.discard = trip.discard.concat(trip.hand); trip.hand = [];
+        drawCards(trip, e.count);
+        break;
+      case "draw":               drawCards(trip, e.count); break;
+    }
+    trip.discard.push(card);
+    return gained;
+  }
+
+  // ---------- お宝 ----------
+  function findTreasure(trip, type) {
+    return trip.treasures.find(function (t) { return t.data.effect.type === type; });
+  }
   function countTag(trip, tag) {
     return trip.treasures.filter(function (t) { return t.data.tags.includes(tag); }).length;
   }
-
-  // ほかのお宝の力で、もう1回発動するか
+  // 1問で何回発動するか（ほかのお宝やカードの力で増える）
   function triggerCount(trip, t) {
-    return 1 + trip.treasures.filter(function (o) {
-      return o !== t && o.data.effect.type === "retrigger" && t.data.tags.includes(o.data.effect.tag);
+    return 1 + (trip.current ? trip.current.repeat : 0) + trip.treasures.filter(function (o) {
+      return o !== t && o.data.effect.type === "tagBoost" && t.data.tags.includes(o.data.effect.tag);
     }).length;
+  }
+
+  // 倍率に足すお宝。0 なら発動しない
+  function treasureAdd(trip, t) {
+    const e = t.data.effect;
+    switch (e.type) {
+      case "tagCountMultAdd":        return e.add * countTag(trip, e.tag);
+      case "treasureCountMultAdd":   return e.add * trip.treasures.length;
+      case "perfectStageNextMultAdd": return trip.perfectBefore ? e.add : 0;
+    }
+    return 0;
+  }
+  // 倍率にかけるお宝。1 なら発動しない
+  function treasureMult(trip, t, seconds) {
+    const e = t.data.effect, cur = trip.current;
+    switch (e.type) {
+      case "perStageQuestionMult": return e.values[trip.number];
+      case "lateStageMult":        return e.values[trip.workshop];
+      case "multPerCorrectStack":  return Math.pow(e.mult, t.stack);
+      case "randomMult":           return Math.random() < e.chance ? e.mult : 1;
+      case "fastAnswerMult":       return seconds <= e.seconds ? e.mult : 1;
+      case "slowAnswerMult":       return cur.limit - seconds <= cur.limit * e.timeRatio ? e.mult : 1;
+      case "tagCountMult":         return Math.pow(e.mult, countTag(trip, e.tag));
+      case "retryWrong":           return cur.retry ? e.mult : 1;
+      case "tagBoost":
+      case "timeAndMult":          return e.mult;
+    }
+    return 1;
   }
 
   // そろっているタグ（いちばん多いもの1つ）。なければ null
@@ -88,67 +201,127 @@ DENTOME.engine = (function () {
     return best && countTag(trip, best) >= B.tagSetCount ? best : null;
   }
 
-  // 答え合わせ。choice は選んだもの（時間切れなら null）、seconds はかかった秒数
-  // steps は、数字がどの順番で増えたか（画面の演出に使う）
-  function answer(trip, choice, seconds) {
+  // ---------- 得点 ----------
+  // 答える前の基本点と倍率（画面に出しておく数字）
+  function basePoint(trip) {
+    return B.basePoint[trip.workshop] + trip.current.baseAdd + trip.treasures.reduce(function (sum, t) {
+      const e = t.data.effect;
+      return sum + t.bonus + (e.type === "basePerStage" ? e.add * trip.workshop * triggerCount(trip, t) : 0);
+    }, 0);
+  }
+  function comboMult(trip, combo) { return 1 + B.comboStep * Math.max(0, combo - 1); }
+  function preview(trip) {
     const cur = trip.current;
-    trip.answered++;
-    if (!choice || !choice.right) {
-      trip.combo = 0;
-      trip.treasures.forEach(function (t) { t.stack = 0; });
-      trip.mistakes.push({ question: cur.question, picked: choice ? choice.text : null });
-      return { correct: false, gained: 0, steps: [] };
-    }
+    return { point: basePoint(trip), mult: comboMult(trip, trip.combo + 1) * cur.mult * trip.nextMult };
+  }
 
-    trip.combo++;
-    trip.correctCount++;
+  // 1問の得点。steps は、数字がどの順番で増えたか（画面の演出に使う）
+  // 足すもの → かけるもの の順に計算する
+  function scoreNow(trip, seconds) {
+    const cur = trip.current, steps = [];
     const left = Math.max(0, 1 - seconds / cur.limit);
-    const point = Math.round(B.basePoint[trip.workshop] * (1 + B.speedBonus * left));
-    let mult = 1;
-    const steps = [];
+    const point = Math.round(basePoint(trip) * (1 + B.speedBonus * left));
+    let mult = comboMult(trip, trip.combo);
+    if (mult > 1) steps.push({ kind: "combo", combo: trip.combo, op: "×", by: mult, mult: mult });
 
-    const comboMult = 1 + B.comboStep * (trip.combo - 1);
-    if (comboMult > 1) {
-      mult *= comboMult;
-      steps.push({ kind: "combo", combo: trip.combo, by: comboMult, mult: mult });
-    }
     trip.treasures.forEach(function (t, index) {
-      t.stack++;
-      const by = treasureMult(trip, t, seconds);
-      if (by <= 1) return;
+      const by = treasureAdd(trip, t);
+      for (let i = 0; by > 0 && i < triggerCount(trip, t); i++) {
+        mult += by;
+        steps.push({ kind: "treasure", index: index, op: "+", by: by, mult: mult });
+      }
+    });
+    trip.treasures.forEach(function (t, index) {
       for (let i = 0; i < triggerCount(trip, t); i++) {
+        const by = treasureMult(trip, t, seconds);
+        if (by === 1) continue;
         mult *= by;
-        steps.push({ kind: "treasure", index: index, by: by, mult: mult });
+        steps.push({ kind: "treasure", index: index, op: "×", by: by, mult: mult });
       }
     });
     const set = tagSet(trip);
-    if (set) {
-      mult *= B.tagSetMult;
-      steps.push({ kind: "set", tag: set, by: B.tagSetMult, mult: mult });
+    if (set) { mult *= B.tagSetMult; steps.push({ kind: "set", tag: set, op: "×", by: B.tagSetMult, mult: mult }); }
+    if (cur.mult !== 1) { mult *= cur.mult; steps.push({ kind: "card", op: "×", by: cur.mult, mult: mult }); }
+    if (trip.nextMult !== 1) { mult *= trip.nextMult; steps.push({ kind: "penalty", op: "×", by: trip.nextMult, mult: mult }); }
+    return { point: point, gained: Math.round(point * mult), steps: steps };
+  }
+
+  // 答え合わせ。choice は選んだもの（時間切れなら null）、seconds はかかった秒数
+  function answer(trip, choice, seconds) {
+    const cur = trip.current, correct = !!choice && choice.right;
+    let res = { point: 0, gained: 0, steps: [] };
+    trip.answered++;
+
+    if (correct) {
+      trip.combo++;
+      trip.correctCount++;
+      trip.workshopCorrect++;
+      trip.treasures.forEach(function (t) { t.stack++; });
+      res = scoreNow(trip, seconds);
+      trip.nextMult = 1;
+      // 沈金：続けて正解するたびに、次の問題から基本点がずっとふえる
+      trip.treasures.forEach(function (t, index) {
+        const e = t.data.effect;
+        if (e.type !== "streakBasePermanent" || ++t.streak < e.streak) return;
+        t.streak = 0;
+        const add = e.add * triggerCount(trip, t);
+        t.bonus += add;
+        res.grow = { index: index, add: add };
+      });
+    } else {
+      trip.mistakes.push({ question: cur.question, picked: choice ? choice.text : null });
+      const shield = trip.treasures.find(function (t) { return t.data.effect.type === "missShieldPerRun" && t.used < t.data.effect.count; });
+      const guard = trip.treasures.find(function (t) { return t.data.effect.type === "missGuardPerStage" && t.used < t.data.effect.count; });
+      const keeper = shield || guard;
+      if (shield) res = scoreNow(trip, seconds);      // 二重焼：0点にならない
+      trip.nextMult = shield ? 1 : cur.penalty;
+      if (keeper) {
+        keeper.used++;
+        res.saved = trip.treasures.indexOf(keeper);   // コンボと倍率を守ったお宝
+      } else {
+        resetMult(trip);
+        trip.treasures.forEach(function (t) { t.streak = 0; });
+      }
     }
 
-    const gained = Math.round(point * mult);
-    trip.score += gained;
-    trip.workshopScore += gained;
-    trip.best = Math.max(trip.best, gained);
-    return { correct: true, point: point, gained: gained, steps: steps };
+    res.correct = correct;
+    trip.score += res.gained;
+    trip.workshopScore += res.gained;
+    trip.lastGained = res.gained;
+    trip.best = Math.max(trip.best, res.gained);
+    return res;
   }
 
-  function quota(trip) { return B.quota[trip.workshop]; }
-  function isCleared(trip) { return trip.workshopScore >= quota(trip); }
-  function isLastWorkshop(trip) { return trip.workshop === B.quota.length - 1; }
-
-  function goNextWorkshop(trip) {
-    trip.workshop++;
-    trip.number = 0;
-    trip.workshopScore = 0;
+  // ---------- 市場 ----------
+  // 今から取っても役に立たないお宝は並べない
+  function isUseful(trip, d) {
+    const toExam = trip.workshop === LAST - 1;
+    switch (d.effect.type) {
+      case "marketChoicesAdd":        return !toExam;
+      case "perfectStageNextMultAdd": return !toExam || trip.workshopCorrect === B.questionsPerWorkshop;
+      case "retryWrong":              return trip.mistakes.length > 0;
+    }
+    return true;
   }
 
-  // 市場に並べるお宝（まだ持っていないものから）
+  // 市場に並べるもの。{ type: "treasure" か "card", data }
   function marketOffer(trip) {
-    const own = trip.treasures.map(function (t) { return t.data.id; });
-    return shuffle(DENTOME.treasures.filter(function (d) { return !own.includes(d.id); }))
-      .slice(0, B.marketChoices);
+    const own = trip.treasures.map(function (t) { return t.data; });
+    const pool = DENTOME.treasures.filter(function (d) { return !own.includes(d) && isUseful(trip, d); });
+    const hidden = pool.filter(function (d) { return d.city === "hidden"; });
+    const normal = shuffle(pool.filter(function (d) { return d.city !== "hidden"; }));
+    const more = trip.treasures.reduce(function (n, t) {
+      return n + (t.data.effect.type === "marketChoicesAdd" ? t.data.effect.add : 0);
+    }, 0);
+    const list = normal.slice(0, B.marketChoices - B.marketCards + more);
+    if (hidden.length && Math.random() < B.hiddenChance) list[0] = pick(hidden);
+    const noCards = trip.workshop === LAST - 1 && trip.exam.rule.noCards;   // 次の試験でカードが使えないなら、お宝だけ
+    const cards = noCards ? [] : shuffle(DENTOME.cards.filter(function (c) {
+      return c.open !== false && (c.effect.type !== "retriggerTreasures" || trip.treasures.length > 0);
+    })).slice(0, B.marketCards);
+    if (noCards) list.push.apply(list, normal.filter(function (d) { return !list.includes(d); }).slice(0, B.marketCards));
+    return list.map(function (d) { return { type: "treasure", data: d }; })
+      .concat(cards.map(function (d) { return { type: "card", data: d }; }));
   }
 
   // このお宝を取ると、タグがそろうか
@@ -156,13 +329,20 @@ DENTOME.engine = (function () {
     return data.tags.find(function (tag) { return countTag(trip, tag) + 1 >= B.tagSetCount; }) || null;
   }
 
-  function takeTreasure(trip, data) {
-    if (trip.treasures.length < B.maxTreasures) trip.treasures.push({ data: data, stack: 0 });
+  function take(trip, item) {
+    if (item.type === "card") {
+      // もらったカードは、すぐ使えるように手札に入れる。いっぱいなら、次に引くカードになる
+      for (let i = 0; i < B.cardCopies; i++) {
+        if (trip.hand.length < B.handMax) trip.hand.push(item.data); else trip.draw.push(item.data);
+      }
+    } else if (trip.treasures.length < B.maxTreasures) {
+      trip.treasures.push({ data: item.data, stack: 0, bonus: 0, streak: 0, used: 0 });
+    }
   }
 
   return {
-    createTrip: createTrip, nextQuestion: nextQuestion, answer: answer, quota: quota,
-    isCleared: isCleared, isLastWorkshop: isLastWorkshop, goNextWorkshop: goNextWorkshop,
-    marketOffer: marketOffer, wouldSet: wouldSet, takeTreasure: takeTreasure
+    createTrip: createTrip, nextQuestion: nextQuestion, answer: answer, preview: preview,
+    canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, isExam: isExam,
+    goNextWorkshop: goNextWorkshop, marketOffer: marketOffer, wouldSet: wouldSet, take: take
   };
 })();

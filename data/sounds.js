@@ -14,8 +14,11 @@ DENTOME.sounds = {
   quotaClear: { file: "sounds/quota-clear.wav" },
   quotaFail:  { file: "sounds/quota-fail.wav" },
   getItem:    { file: "sounds/get-item.wav" },
+  card:       { file: "sounds/card.wav" },
+  examStart:  { file: "sounds/exam-start.wav" },
   result:     { file: "sounds/result.wav" },
   bgmTitle:   { file: "sounds/bgm-title.wav",  loop: true },
   bgmTrip:    { file: "sounds/bgm-trip.wav",   loop: true },
-  bgmMarket:  { file: "sounds/bgm-market.wav", loop: true }
+  bgmMarket:  { file: "sounds/bgm-market.wav", loop: true },
+  bgmExam:    { file: "sounds/bgm-exam.wav",   loop: true }
 };
