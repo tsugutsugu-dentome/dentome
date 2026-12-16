@@ -467,23 +467,45 @@
     return item.data.tags.map(function (g) { return '<span class="tag">' + r(DENTOME.tagNames[g]) + "</span>"; }).join("");
   }
 
+  function goods(t, offer) {
+    return offer.map(function (item, i) {
+      const d = item.data, set = item.type === "treasure" && E.wouldSet(t, d);
+      return '<button class="good ' + item.type + (d.city === "hidden" ? " rare" : "") + '" data-pick="' + i + '" type="button">' + icon(d) +
+        "<span><b>" + r(d.name) + "</b>" +
+        '<em class="tags">' + (d.city === "hidden" ? '<span class="tag rare-tag">' + r("{隠|かく}しお{宝|たから}") + "</span>" : "") + badges(item) + "</em>" +
+        '<em class="effect">' + r(d.text) + "</em>" +
+        '<em class="fact">' + r(d.fact) + "</em>" +
+        (set ? '<em class="set">' + r(DENTOME.tagNames[set] + "そろい！ さらに ×" + B.tagSetMult) + "</em>" : "") +
+        "</span></button>";
+    }).join("");
+  }
+
   async function market(flow, t) {
     S.bgm("bgmMarket");
     place.innerHTML = r("{市場|いちば}") + "<small>" + r("1つ{選|えら}ぼう") + "</small>";
-    const offer = E.marketOffer(t);
+    let offer = E.marketOffer(t), seen = offer.map(function (o) { return o.data; }), b;
     show(
-      '<div class="slots" id="slots">' + slots(t) + "</div>" +
-      '<div class="goods">' + offer.map(function (item, i) {
-        const d = item.data, set = item.type === "treasure" && E.wouldSet(t, d);
-        return '<button class="good ' + item.type + (d.city === "hidden" ? " rare" : "") + '" data-pick="' + i + '" type="button">' + icon(d) +
-          "<span><b>" + r(d.name) + "</b>" +
-          '<em class="tags">' + (d.city === "hidden" ? '<span class="tag rare-tag">' + r("{隠|かく}しお{宝|たから}") + "</span>" : "") + badges(item) + "</em>" +
-          '<em class="effect">' + r(d.text) + "</em>" +
-          '<em class="fact">' + r(d.fact) + "</em>" +
-          (set ? '<em class="set">' + r(DENTOME.tagNames[set] + "そろい！ さらに ×" + B.tagSetMult) + "</em>" : "") +
-          "</span></button>";
-      }).join("") + "</div>", "market");
-    const b = await waitPick(flow);
+      '<div class="stall"><div class="slots" id="slots">' + slots(t) + '</div><div id="reroll"></div></div>' +
+      '<div class="goods" id="goods">' + goods(t, offer) + "</div>", "market");
+
+    for (;;) {
+      // 入れかえボタン。コインが足りないときは押せない
+      const cost = E.rerollCost(t), can = my.coins >= cost;
+      $("reroll").innerHTML = "<" + (can ? 'button type="button" data-pick="reroll"' : "div") + ' class="reroll' + (can ? "" : " off") + '">' +
+        "<b><span>" + r("{品|しな}を{入|い}れかえる") + "</span>" + coinTag(cost) + "</b><small>" + r("{持|も}っているコイン " + num(my.coins)) + "</small></" + (can ? "button" : "div") + ">";
+      b = await waitPick(flow);
+      if (b.dataset.pick !== "reroll") break;
+      my.coins -= cost;
+      SAVE.commit();
+      S.play("coin");
+      FX.coins(b, 12);
+      offer = E.reroll(t, seen);
+      seen = seen.concat(offer.map(function (o) { return o.data; }));
+      $("goods").innerHTML = goods(t, offer);
+      $("goods").classList.remove("deal"); void $("goods").offsetWidth; $("goods").classList.add("deal");
+      screen.scrollTop = 0;
+    }
+
     E.take(t, offer[b.dataset.pick]);
     S.play("getItem");
     b.classList.add("taken");

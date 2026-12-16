@@ -24,6 +24,7 @@ DENTOME.engine = (function () {
       miniAt: shuffle([0, 1, 2]).slice(0, B.miniPerTrip),   // ミニゲームが出る工房
       miniMult: 1,            // ミニゲームでついた、今の工房だけの倍率
       extraCoins: 0,          // カードでふえたコイン
+      rerolls: 0,             // この旅で、市場の品を入れかえた回数
       workshop: 0,            // 今いる工房（0 が1つ目、LAST が親方の試験）
       number: 0,              // 工房の中で何問目か（0 が1問目）
       score: 0,               // 旅全体の点
@@ -359,24 +360,31 @@ DENTOME.engine = (function () {
   }
 
   // 市場に並べるもの。{ type: "treasure" か "card", data }
-  function marketOffer(trip) {
+  // seen は、この市場でもう見た品。なるべく並べない（入れかえたのに同じ品が出ると、がっかりするため）
+  function marketOffer(trip, seen) {
+    const isNew = function (d) { return !(seen || []).includes(d); };
+    const newFirst = function (list) { return shuffle(list).sort(function (a, b) { return isNew(b) - isNew(a); }); };
     const own = trip.treasures.map(function (t) { return t.data; });
     const pool = DENTOME.treasures.filter(function (d) { return !own.includes(d) && isOpen(trip, d) && isUseful(trip, d); });
-    const hidden = pool.filter(function (d) { return d.city === "hidden"; });
-    const normal = shuffle(pool.filter(function (d) { return d.city !== "hidden"; }));
+    const hidden = pool.filter(function (d) { return d.city === "hidden" && isNew(d); });
+    const normal = newFirst(pool.filter(function (d) { return d.city !== "hidden"; }));
     const more = trip.treasures.reduce(function (n, t) {
       return n + (t.data.effect.type === "marketChoicesAdd" ? t.data.effect.add : 0);
     }, 0);
     const list = normal.slice(0, B.marketChoices - B.marketCards + more);
     if (hidden.length && Math.random() < hiddenChance(trip)) list[0] = pick(hidden);
     const noCards = trip.workshop === LAST - 1 && trip.exam.rule.noCards;   // 次の試験でカードが使えないなら、お宝だけ
-    const cards = noCards ? [] : shuffle(DENTOME.cards.filter(function (c) {
+    const cards = noCards ? [] : newFirst(DENTOME.cards.filter(function (c) {
       return isOpen(trip, c) && (c.effect.type !== "retriggerTreasures" || trip.treasures.length > 0);
     })).slice(0, B.marketCards);
     if (noCards) list.push.apply(list, normal.filter(function (d) { return !list.includes(d); }).slice(0, B.marketCards));
     return list.map(function (d) { return { type: "treasure", data: d }; })
       .concat(cards.map(function (d) { return { type: "card", data: d }; }));
   }
+
+  // コインで品を入れかえる。使うたびに高くなる
+  function rerollCost(trip) { return B.rerollCost + B.rerollStep * trip.rerolls; }
+  function reroll(trip, seen) { trip.rerolls++; return marketOffer(trip, seen); }
 
   // このお宝を取ると、タグがそろうか
   function wouldSet(trip, data) {
@@ -398,6 +406,6 @@ DENTOME.engine = (function () {
     createTrip: createTrip, nextQuestion: nextQuestion, answer: answer, preview: preview,
     coins: coins, isMini: isMini, createMini: createMini, finishMini: finishMini,
     canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, isExam: isExam,
-    goNextWorkshop: goNextWorkshop, marketOffer: marketOffer, wouldSet: wouldSet, take: take
+    goNextWorkshop: goNextWorkshop, marketOffer: marketOffer, rerollCost: rerollCost, reroll: reroll, wouldSet: wouldSet, take: take
   };
 })();
