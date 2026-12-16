@@ -1,4 +1,4 @@
-// 音の部品。sounds/ に音ファイルがあればそれを、なければ仮の電子音を鳴らす。
+// 音の部品。用意した音があればそれを、なければ仮の電子音を鳴らす。
 window.DENTOME = window.DENTOME || {};
 DENTOME.sound = (function () {
   const list = DENTOME.sounds;
@@ -11,7 +11,13 @@ DENTOME.sound = (function () {
   const SCALE = [0, 2, 4, 7, 9];
   function climb(n) { return SCALE[n % 5] + 12 * Math.floor(n / 5); }
 
-  Object.keys(list).forEach(function (name) {
+  // 音の優先順位
+  //   Macで index.html を直接開いたとき … sounds/ のファイル → まとめた音 → 仮の電子音
+  //   公開したURLで開いたとき ………………… まとめた音（data/sound-files.js） → 仮の電子音
+  const buffers = {};           // まとめた音を、すぐ鳴らせる形にしたもの
+  let bgmGain = null, bgmSource = null;
+
+  if (location.protocol === "file:") Object.keys(list).forEach(function (name) {
     const a = new Audio();
     const p = { el: a, ready: false };
     a.preload = "auto";
@@ -24,19 +30,32 @@ DENTOME.sound = (function () {
     a.src = list[name].file;
     players[name] = p;
   });
+  function player(name) { return players[name] && players[name].ready ? players[name].el : null; }
+
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (AC) {
+    ctx = new AC();
+    master = ctx.createGain();
+    master.connect(ctx.destination);
+    bgmGain = ctx.createGain();
+    bgmGain.gain.value = 0.5;
+    bgmGain.connect(master);
+    Object.keys(DENTOME.soundFiles || {}).forEach(function (name) {
+      const text = atob(DENTOME.soundFiles[name]), bytes = new Uint8Array(text.length);
+      for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+      ctx.decodeAudioData(bytes.buffer, function (b) {
+        buffers[name] = b;
+        if (name === bgmName) playBgm();
+      }, function () { /* こわれた音なら、仮の電子音が鳴る */ });
+    });
+  }
 
   // iPhoneは、画面を一度タップするまで音が鳴らない。タップのたびに呼んで、音を使える状態にする
+  let unlocked = false;
   function unlock() {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      ctx = new AC();
-      master = ctx.createGain();
-      master.connect(ctx.destination);
-      applyVolume();
-      playBgm();
-    }
+    if (!ctx) return;
     if (ctx.state !== "running") ctx.resume().catch(function () {});
+    if (!unlocked) { unlocked = true; playBgm(); }
   }
 
   function applyVolume() {
@@ -87,32 +106,58 @@ DENTOME.sound = (function () {
   function play(name, n) {
     if (!on) return;
     const rate = n ? Math.pow(2, climb(n) / 12) : 1;
-    const p = players[name];
-    if (p.ready) {
-      p.el.preservesPitch = p.el.webkitPreservesPitch = false;
-      p.el.playbackRate = rate;
-      p.el.currentTime = 0;
-      p.el.play().catch(function () {});
+    const el = player(name);
+    if (el) {
+      el.preservesPitch = el.webkitPreservesPitch = false;
+      el.playbackRate = rate;
+      el.currentTime = 0;
+      el.play().catch(function () {});
+    } else if (buffers[name]) {
+      const src = ctx.createBufferSource();
+      src.buffer = buffers[name];
+      src.playbackRate.value = rate;
+      src.connect(master);
+      src.start();
     } else if (ctx && synth[name]) {
       synth[name](rate);
     }
   }
 
+  // BGMを切り替える。null なら止める
   function bgm(name) {
     if (name === bgmName) return;
-    if (bgmName) players[bgmName].el.pause();
+    stopBgm();
     bgmName = name;
-    if (name) players[name].el.currentTime = 0;
+    if (player(name)) player(name).currentTime = 0;
     playBgm();
   }
+  function stopBgm() {
+    if (bgmName && players[bgmName]) players[bgmName].el.pause();
+    if (bgmSource) { bgmSource.stop(); bgmSource = null; }
+  }
   function playBgm() {
-    if (bgmName && ctx && players[bgmName].ready) players[bgmName].el.play().catch(function () {});
+    if (!bgmName || !unlocked) return;
+    if (player(bgmName)) {
+      player(bgmName).play().catch(function () {});
+    } else if (buffers[bgmName] && !bgmSource) {
+      bgmSource = ctx.createBufferSource();
+      bgmSource.buffer = buffers[bgmName];
+      bgmSource.loop = true;
+      bgmSource.connect(bgmGain);
+      bgmSource.start();
+    }
   }
 
-  // ほかのアプリに切り替えたらBGMを止め、戻ったら続ける
+  // ほかのアプリに切り替えたら音を止め、戻ったら続ける
   document.addEventListener("visibilitychange", function () {
-    if (!bgmName) return;
-    if (document.hidden) players[bgmName].el.pause(); else playBgm();
+    if (!unlocked) return;
+    if (document.hidden) {
+      if (player(bgmName)) player(bgmName).pause();
+      ctx.suspend().catch(function () {});
+    } else {
+      ctx.resume().catch(function () {});
+      playBgm();
+    }
   });
   applyVolume();
 
