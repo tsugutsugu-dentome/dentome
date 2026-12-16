@@ -502,7 +502,7 @@
     if (record) my.best = t.score;
     SAVE.commit();
     place.innerHTML = r("{旅|たび}の{結果|けっか}");
-    S.bgm(null);
+    S.bgm("bgmTitle");
     S.play("result");
     show(
       '<h1 class="heading">' + r(clear ? "{親方|おやかた}に{認|みと}められた！" : E.isExam(t) ? "{親方|おやかた}の{試験|しけん}まで" : (t.workshop + 1) + "つ{目|め}の{工房|こうぼう}まで") + "</h1>" +
@@ -641,7 +641,8 @@
         '<button class="big" data-do="sound" type="button">' + r("{音|おと}：") + (S.isOn() ? "オン" : "オフ") + "</button>" +
         '<label class="vol">' + r("{音量|おんりょう}") + '<input id="vol" type="range" min="0" max="100" value="' + Math.round(S.volume() * 100) + '"></label>' +
         (inTrip ? '<button class="big" data-do="ask" type="button">' + r("{旅|たび}をやめる") + "</button>" : "") +
-        '<button class="big main" data-do="close" type="button">' + r("{閉|と}じる") + "</button>") + "</div>";
+        '<button class="big main" data-do="close" type="button">' + r("{閉|と}じる") + "</button>" +
+        '<p class="credit">' + r("{音楽|おんがく}：PeriTune（CC BY 4.0）") + "</p>") + "</div>";
     const vol = $("vol");
     if (vol) {
       vol.addEventListener("input", function () { my.volume = vol.value / 100; S.setVolume(my.volume); });

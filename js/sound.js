@@ -13,7 +13,7 @@ DENTOME.sound = (function () {
 
   // 音の優先順位
   //   Macで index.html を直接開いたとき … sounds/ のファイル → まとめた音 → 仮の電子音
-  //   公開したURLで開いたとき ………………… まとめた音（data/sound-files.js） → 仮の電子音
+  //   公開したURLで開いたとき ………………… まとめた音（data/sound-files.js と data/bgm/） → 仮の電子音
   const buffers = {};           // まとめた音を、すぐ鳴らせる形にしたもの
   let bgmGain = null, bgmSource = null;
 
@@ -41,14 +41,45 @@ DENTOME.sound = (function () {
     bgmGain.gain.value = 0.5;
     bgmGain.connect(master);
     Object.keys(DENTOME.soundFiles || {}).forEach(function (name) {
-      const text = atob(DENTOME.soundFiles[name]), bytes = new Uint8Array(text.length);
-      for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
-      ctx.decodeAudioData(bytes.buffer, function (b) {
-        buffers[name] = b;
-        if (name === bgmName) playBgm();
-      }, function () { /* こわれた音なら、仮の電子音が鳴る */ });
+      decode(DENTOME.soundFiles[name], function (b) { buffers[name] = b; });
     });
   }
+
+  // 文字の形でしまってある音を、鳴らせる形に変える。こわれていたら何もしない（仮の電子音が鳴る）
+  function decode(base64, done) {
+    const text = atob(base64), bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    ctx.decodeAudioData(bytes.buffer, done, function () {});
+  }
+
+  // ---------- BGMの読み込み ----------
+  // 曲は大きいので、ページが出たあとに1曲ずつ読み込む
+  const ORDER = ["bgmTitle", "bgmTrip", "bgmMarket", "bgmExam"];
+  const songs = {};             // 読み込んだ曲 { wrap: のりしろ, length: 1周の長さ, data: 中身 }
+  const asked = {};
+  function loadSong(name) {
+    if (!name || asked[name] || !(DENTOME.songs || []).includes(name)) return;
+    asked[name] = true;
+    const s = document.createElement("script");
+    s.src = "data/bgm/" + name + ".js";
+    s.onload = s.onerror = function () { loadSong(ORDER.find(function (n) { return !asked[n]; })); };
+    document.body.appendChild(s);
+  }
+  // 曲のファイルから呼ばれる
+  function addSong(name, wrap, length, data) {
+    songs[name] = { wrap: wrap, length: length, data: data };
+    if (name === bgmName) prepareSong(name);
+  }
+  // 鳴らせる形の曲はメモリをたくさん使うので、今の曲と、いちばんよく使う工房の曲だけを残す
+  function prepareSong(name) {
+    if (!ctx || !songs[name] || buffers[name]) return playBgm();
+    decode(songs[name].data, function (b) {
+      if (name !== bgmName && name !== "bgmTrip") return;
+      buffers[name] = b;
+      if (name === bgmName) playBgm();
+    });
+  }
+  window.addEventListener("load", function () { loadSong(ORDER[0]); });
 
   // iPhoneは、画面を一度タップするまで音が鳴らない。タップのたびに呼んで、音を使える状態にする
   let unlocked = false;
@@ -127,24 +158,38 @@ DENTOME.sound = (function () {
   function bgm(name) {
     if (name === bgmName) return;
     stopBgm();
+    Object.keys(songs).forEach(function (n) { if (n !== name && n !== "bgmTrip") delete buffers[n]; });
     bgmName = name;
     if (player(name)) player(name).currentTime = 0;
-    playBgm();
+    loadSong(name);
+    if (name) prepareSong(name);
   }
   function stopBgm() {
     if (bgmName && players[bgmName]) players[bgmName].el.pause();
-    if (bgmSource) { bgmSource.stop(); bgmSource = null; }
+    if (bgmSource) {            // ふっと消えるように止める
+      const t = ctx.currentTime;
+      bgmSource.fade.gain.setValueAtTime(1, t);
+      bgmSource.fade.gain.linearRampToValueAtTime(0.0001, t + 0.35);
+      bgmSource.stop(t + 0.4);
+      bgmSource = null;
+    }
   }
   function playBgm() {
     if (!bgmName || !unlocked) return;
     if (player(bgmName)) {
       player(bgmName).play().catch(function () {});
     } else if (buffers[bgmName] && !bgmSource) {
+      const song = songs[bgmName], fade = ctx.createGain();
+      fade.connect(bgmGain);
       bgmSource = ctx.createBufferSource();
+      bgmSource.fade = fade;
       bgmSource.buffer = buffers[bgmName];
       bgmSource.loop = true;
-      bgmSource.connect(bgmGain);
-      bgmSource.start();
+      // 前後の「のりしろ」の内側で、ちょうど1周分をくり返す（どこで区切っても、つなぎ目は途切れない）
+      bgmSource.loopStart = song.wrap / 2;
+      bgmSource.loopEnd = song.wrap / 2 + song.length;
+      bgmSource.connect(fade);
+      bgmSource.start(0, song.wrap);
     }
   }
 
@@ -162,7 +207,7 @@ DENTOME.sound = (function () {
   applyVolume();
 
   return {
-    unlock: unlock, play: play, bgm: bgm,
+    unlock: unlock, play: play, bgm: bgm, addSong: addSong,
     isOn: function () { return on; },
     volume: function () { return volume; },
     setOn: function (v) { on = v; applyVolume(); },

@@ -386,6 +386,7 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
 .sheet { width: 100%; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 14px; background: var(--navy); border-top: 3px solid var(--gold); border-radius: 18px 18px 0 0; }
 .sheet h2 { text-align: center; line-height: 1.8; }
 .sheet p { text-align: center; line-height: 1.9; }
+.sheet .credit { font-size: 14px; color: #b9c3da; }
 .vol { display: flex; align-items: center; gap: 14px; min-height: 48px; line-height: 1.9; white-space: nowrap; }
 .vol input { flex: 1; min-width: 0; height: 48px; accent-color: var(--gold); }
 
