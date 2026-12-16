@@ -1,0 +1,12 @@
+# 公開するのは、ゲームを動かすファイルだけ。
+# まず全部を「公開しない」にして、! をつけたものだけを公開する。
+/*
+!/.gitignore
+!/.nojekyll
+!/index.html
+!/css/
+!/js/
+!/data/
+!/assets/
+!/sounds/
+.DS_Store
