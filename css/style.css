@@ -48,7 +48,7 @@ button:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 2px
   background: var(--navy);
   overflow: hidden;
 }
-#fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+#fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 7; }
 
 /* ---- 上の帯 ---- */
 .topbar {
@@ -257,6 +257,69 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
   background: var(--navy); box-shadow: 0 -10px 16px var(--navy); text-align: center;
 }
 
+/* ---- コイン・記録 ---- */
+.coins { display: inline-flex; align-items: center; gap: 5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.coins img { width: 22px; height: 22px; }
+.record { display: flex; align-items: baseline; justify-content: center; line-height: 1.9; }
+.record b { margin: 0 2px 0 6px; font-size: 22px; color: var(--gold-light); }
+.record .coins { margin-left: 22px; align-self: center; font-size: 20px; }
+.new { display: inline-block; margin-left: 10px; padding: 0 10px; border-radius: 10px; background: var(--ng); color: #fff; font-size: 14px; line-height: 1.9; }
+.newbest { text-align: center; font-size: 20px; font-weight: 800; line-height: 1.7; color: #ffb37a; }
+.gaincoin { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 26px; font-weight: 800; line-height: 1.4; }
+.gaincoin img { width: 34px; height: 34px; }
+.gaincoin small { margin-left: 10px; font-size: 15px; font-weight: 500; line-height: 1.8; }
+.pair { display: flex; gap: 10px; margin-top: 12px; }
+.small { flex: 1; min-height: 50px; padding: 2px 6px; border-radius: 12px; background: var(--navy-light); font-size: 16px; font-weight: 700; line-height: 1.6; }
+.small:active { filter: brightness(1.2); transform: translateY(2px); }
+.small .new { margin-left: 6px; padding: 0 6px; font-size: 12px; }
+
+/* ---- コレクション ---- */
+.collection { gap: 16px; }
+.purse { position: sticky; top: -16px; z-index: 2; flex: none; display: flex; justify-content: space-between; align-items: center; margin: -16px -16px 0; padding: 8px 16px; background: var(--navy-deep); font-size: 15px; line-height: 1.9; }
+.purse b { font-size: 18px; color: var(--gold-light); }
+.purse .coins { font-size: 22px; }
+.purse .coins img { width: 28px; height: 28px; }
+.craft { flex: none; }
+.craft h2 { margin-bottom: 6px; font-family: var(--mincho); font-size: 20px; line-height: 1.8; color: var(--gold); }
+.craft.secret { padding: 12px 16px; border: 2px dashed #4a5d88; border-radius: 14px; text-align: center; line-height: 1.9; }
+.shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.item { padding: 8px 4px 6px; border-radius: 14px; background: var(--navy-light); text-align: center; line-height: 1.8; }
+.item img { width: 76%; height: auto; filter: brightness(0) opacity(0.6); }
+.item .coins img { width: 20px; height: 20px; filter: none; }
+.item.can { box-shadow: 0 0 0 3px var(--gold-light); }
+.item.have { background: var(--paper); color: #1f6f44; }
+.item.have img { filter: none; }
+.item b { display: block; font-size: 15px; }
+.item:active { transform: translateY(2px); filter: brightness(1.1); }
+.detail { max-height: 100%; overflow-y: auto; gap: 10px !important; }
+.detail img { width: 150px; height: 150px; margin: 0 auto; padding: 10px; border-radius: 20px; background: var(--paper); }
+.detail:not(.have) #item-pic { filter: grayscale(1) opacity(0.75); }
+.detail .about { text-align: left; font-size: 16px; }
+.detail .gift { padding: 8px 12px; border-radius: 12px; background: var(--navy-deep); font-size: 16px; font-weight: 700; color: var(--gold-light); text-align: left; word-break: auto-phrase; }
+.detail .got { font-size: 22px; font-weight: 800; color: #ffb37a; }
+.detail .big { min-height: 56px; }
+
+/* ---- ミニゲーム ---- */
+.mini { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; background: inherit; touch-action: none; animation: fade 0.15s; }
+.mini h2 { font-family: var(--mincho); font-size: 30px; line-height: 1.7; color: var(--gold-light); }
+.mini .how { min-height: 64px; font-size: 17px; font-weight: 700; line-height: 1.9; text-align: center; word-break: auto-phrase; }
+.wheel { width: min(46vw, 200px, 28vh); height: auto; animation: spin 0.9s linear infinite; }
+.mini.done .wheel { animation-play-state: paused; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.gauge { position: relative; width: 100%; height: 48px; border-radius: 12px; background: #1c1410; box-shadow: inset 0 0 0 3px #8a6a48; }
+.gauge i { position: absolute; top: 3px; bottom: 3px; }
+.gauge .z-green { background: #2f8f5b; }
+.gauge .z-gold { background: var(--gold-light); }
+#needle { position: absolute; top: -9px; bottom: -9px; width: 8px; margin-left: -4px; border-radius: 4px; background: #fff; box-shadow: 0 0 0 2px #1c1410; }
+.rates { display: flex; gap: 14px; font-weight: 800; line-height: 1.9; }
+.rates span { padding: 0 14px; border-radius: 10px; }
+.rates .z-green { background: #2f8f5b; }
+.rates .z-gold { background: var(--gold-light); color: var(--ink); }
+.stop { pointer-events: none; }
+.mini:not(.done):active .stop { transform: translateY(4px); box-shadow: 0 1px 0 #94702a; }
+.mini.r-good .stop { background: #2f8f5b; color: #fff; box-shadow: 0 5px 0 #17492e; }
+.mini.r-miss .stop { background: var(--navy-light); color: #fff; box-shadow: 0 5px 0 #0a1226; }
+
 /* ---- 設定 ---- */
 .panel { position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-end; background: rgba(5, 10, 22, 0.7); animation: fade 0.12s; }
 .sheet { width: 100%; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 14px; background: var(--navy); border-top: 3px solid var(--gold); border-radius: 18px 18px 0 0; }
@@ -297,6 +360,9 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
   .gain { font-size: calc(32px + 8px * var(--big, 0)); line-height: 1; }
   .choice { min-height: 56px; }
   .fuda { height: 56px; padding-top: 3px; }
+  .mini { gap: 8px; padding: 8px 16px; }
+  .wheel { width: 22vh; }
+  .detail img { width: 100px; height: 100px; }
   .fuda small { line-height: 1.75; }
   .fuda b { font-size: 15px; line-height: 1.6; }
 }

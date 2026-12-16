@@ -1,6 +1,7 @@
 // 全体の流れ：タイトル → 行き先 → 工房と市場 → 親方の試験 → 結果
 (function () {
   const B = DENTOME.balance, E = DENTOME.engine, S = DENTOME.sound, FX = DENTOME.effects;
+  const SAVE = DENTOME.save, my = SAVE.data;
   const r = DENTOME.text.ruby, num = DENTOME.text.num, multText = DENTOME.text.mult;
   const $ = function (id) { return document.getElementById(id); };
   const screen = $("screen"), place = $("place"), panel = $("panel");
@@ -83,13 +84,17 @@
   }
 
   async function choose(flow) {
+    place.innerHTML = "";
+    S.bgm("bgmTitle");
     show(
       '<h1 class="heading">' + r("{旅|たび}に{出|で}よう") + "</h1>" +
+      (my.trips ? '<p class="record">' + r("{最高|さいこう} ") + "<b>" + num(my.best) + "</b>" + r("{点|てん}") + coinTag(my.coins) + "</p>" : "") +
       '<button class="big main" data-pick="random" type="button">' + r("ランダムに{旅|たび}に{出|で}る") + "</button>" +
-      '<button class="big" data-pick="select" type="button">' + r("{行|い}き{先|さき}を{選|えら}ぶ") + "</button>", "choose");
+      '<button class="big" data-pick="select" type="button">' + r("{行|い}き{先|さき}を{選|えら}ぶ") + "</button>" +
+      '<button class="big" data-pick="collection" type="button">コレクション' + (canCollect() ? '<span class="new">' + r("{集|あつ}められるよ") + "</span>" : "") + "</button>", "choose");
     const b = await waitPick(flow);
     S.play("tap");
-    run(b.dataset.pick === "random" ? trip : selectCity, null);
+    run({ random: trip, select: selectCity, collection: collection }[b.dataset.pick], null);
   }
 
   async function selectCity(flow) {
@@ -117,7 +122,7 @@
     place.innerHTML = "";
     await flyTo(flow, city, !cityId);
 
-    const t = E.createTrip(city.id);
+    const t = E.createTrip(city.id, my.owned);
     for (;;) {
       await workshop(flow, t, city);
       if (!E.isCleared(t) || E.isExam(t)) break;
@@ -181,7 +186,7 @@
       const count = "{問|もん}" + (t.number + 1) + "/" + B.questionsPerWorkshop;
       place.innerHTML = exam ? r(name) + "<small>" + r(count) + "</small>"
         : r(city.name) + "<small>" + r(name + "　" + count) + "</small>";
-      await question(flow, t);
+      if (E.isMini(t)) await miniGame(flow, t); else await question(flow, t);
     }
 
     if (E.isCleared(t)) {
@@ -192,6 +197,55 @@
       S.play("quotaFail");
       await banner(flow, "ノルマに{届|とど}かず…", "あと " + num(E.quota(t) - t.workshopScore) + "{点|てん}", "lose");
     }
+  }
+
+  // ミニゲーム：動く針を、緑のところで止める
+  async function miniGame(flow, t) {
+    const d = DENTOME.minigames[t.cityId], m = E.createMini(t);
+    place.innerHTML = r("ミニゲーム");
+    const band = function (size) { return "left:" + 100 * (m.center - size / 2) + "%;width:" + 100 * size + "%"; };
+    const el = document.createElement("div");
+    el.className = "mini";
+    el.innerHTML = "<h2>" + r(d.name) + '</h2><p class="how" id="mini-how">' + r(d.how) + "</p>" +
+      '<img class="wheel" src="' + d.image + '" alt="">' +
+      '<div class="gauge"><i class="z-green" style="' + band(B.miniGood.size) + '"></i><i class="z-gold" style="' + band(B.miniGreat.size) + '"></i><b id="needle"></b></div>' +
+      '<p class="rates"><span class="z-green">' + r("{緑|みどり}") + " ×" + B.miniGood.mult + '</span><span class="z-gold">' + r("{金|きん}") + " ×" + B.miniGreat.mult + "</span></p>" +
+      '<div class="big main stop">' + r("{止|と}める！") + "</div>";
+    screen.appendChild(el);
+
+    const pos = await new Promise(function (done) {
+      const opened = performance.now(), needle = $("needle");
+      let last = opened, time = 0, now01 = 0, over = false;
+      function finish(v) { over = true; done(v); }
+      el.addEventListener("pointerdown", function () {     // 押した瞬間に止める
+        if (!over && performance.now() - opened > 350) finish(now01);
+      });
+      (function step(now) {
+        if (over || !flow.alive()) return;
+        if (panel.hidden) time += Math.min(0.1, Math.max(0, now - last) / 1000);
+        last = now;
+        const x = (time / m.sweep) % 2;
+        now01 = x < 1 ? x : 2 - x;
+        needle.style.left = 100 * now01 + "%";
+        if (time >= B.miniLimit) return finish(null);
+        requestAnimationFrame(step);
+      })(opened);
+    });
+
+    const res = E.finishMini(t, m, pos);
+    el.classList.add("done", "r-" + res.kind);
+    $("mini-how").innerHTML = r(d.fact);
+    el.querySelector("h2").innerHTML = r({ great: "{大成功|だいせいこう}！", good: "{成功|せいこう}！", miss: "おしい！" }[res.kind]);
+    el.querySelector(".stop").innerHTML = r("この{工房|こうぼう}の{得点|とくてん} ×" + res.mult);
+    if (res.kind === "miss") S.play("gaugeMiss");
+    else {
+      S.play("gaugeHit");
+      FX.burst($("needle"), res.kind === "great" ? 70 : 36, res.kind === "great" ? 12 : 8);
+      if (res.kind === "great") FX.shake($("app"), 6);
+    }
+    FX.pop(el.querySelector(".stop"), 1.15);
+    await wait(flow, B.explainMs);
+    el.remove();
   }
 
   // 答える前の「基本点 × 倍率」と、その下のひとこと
@@ -224,6 +278,7 @@
   function firstNote(t, cur) {
     if (cur.retry) return "もう{一度|いちど}！ {正解|せいかい}で{得点|とくてん}アップ";
     if (t.answered === 0) return "{下|した}のカードは、タップで{使|つか}えるよ";
+    if (t.miniMult > 1 && t.workshopAsked === 1) return DENTOME.minigames[t.cityId].name + " ×" + t.miniMult;
     if (E.isExam(t) && t.number === 0) return t.exam.name;
     return t.combo >= 1 ? t.combo + "{問|もん}{連続|れんぞく}{正解中|せいかいちゅう}" : "";
   }
@@ -307,7 +362,7 @@
   // 得点の演出：基本点 → 連続正解 → お宝が1つずつ発動 → 合計がはじける
   async function scoreShow(flow, t, res, before, note) {
     const pace = Math.min(B.stepMs, (B.scoreAnimMs - 150) / (res.steps.length + 1));
-    $("score").innerHTML = '<div class="calc"><span class="point" id="point">' + num(res.point) + '</span><i>×</i><span class="mult" id="mult">1</span></div><div class="step" id="step"></div>';
+    $("score").innerHTML = '<div class="calc"><span class="point" id="point">' + num(res.point) + '</span><i>×</i><span class="mult" id="mult">' + multText(res.start) + '</span></div><div class="step" id="step"></div>';
     FX.pop($("point"));
     let fast = await wait(flow, pace);
     for (let i = 0; i < res.steps.length && !fast; i++) {
@@ -319,6 +374,7 @@
       } else {
         label = s.kind === "combo" ? s.combo + "{問|もん}{連続|れんぞく}"
           : s.kind === "set" ? DENTOME.tagNames[s.tag] + "そろい"
+          : s.kind === "mini" ? DENTOME.minigames[t.cityId].name
           : s.kind === "card" ? "カード" : "{前|まえ}のまちがい";
       }
       S.play("treasure", i);
@@ -402,7 +458,12 @@
   // ---------- 結果 ----------
   async function result(flow, info) {
     inTrip = false;
-    const t = info.trip, clear = E.isCleared(t);
+    const t = info.trip, clear = E.isCleared(t), gain = E.coins(t), record = t.score > my.best;
+    my.coins += gain;
+    my.trips++;
+    if (clear) my.passed++;
+    if (record) my.best = t.score;
+    SAVE.commit();
     place.innerHTML = r("{旅|たび}の{結果|けっか}");
     S.bgm(null);
     S.play("result");
@@ -410,17 +471,23 @@
       '<h1 class="heading">' + r(clear ? "{親方|おやかた}に{認|みと}められた！" : E.isExam(t) ? "{親方|おやかた}の{試験|しけん}まで" : (t.workshop + 1) + "つ{目|め}の{工房|こうぼう}まで") + "</h1>" +
       '<div class="final"><b id="final">0</b>' + r("{点|てん}") + "</div>" +
       '<p class="facts">' + r("{正解|せいかい} " + t.correctCount + "/" + t.answered + "{問|もん}　{最高|さいこう}の1{問|もん} " + num(t.best) + "{点|てん}") + "</p>" +
+      (record ? '<p class="newbest">' + r("{最高|さいこう}{記録|きろく}！") + "</p>" : "") +
+      '<p class="gaincoin" id="gaincoin"><img src="assets/coin.png" alt="">+<b id="coin-num">0</b><small>' + r("ぜんぶで " + num(my.coins) + "{枚|まい}") + "</small></p>" +
       '<div class="slots">' + slots(t) + "</div>" +
       (t.mistakes.length
         ? '<h2 class="sub">' + r("まちがえた{問題|もんだい}のふりかえり") + "</h2>" + t.mistakes.map(review).join("")
         : '<p class="perfect">' + r("{全問|ぜんもん}{正解|せいかい}！ {職人|しょくにん}{級|きゅう}！") + "</p>") +
       '<div class="again"><button class="big main" data-pick="again" type="button">' + r("もう1{回|かい}") + "</button>" +
-      '<button class="link" data-pick="title" type="button">タイトルへ</button></div>', "result");
+      '<div class="pair"><button class="small" data-pick="collection" type="button">コレクション' + (canCollect() ? '<span class="new">' + r("{集|あつ}められるよ") + "</span>" : "") + "</button>" +
+      '<button class="small" data-pick="title" type="button">タイトルへ</button></div></div>', "result");
     FX.countUp($("final"), 0, t.score, 800);
+    FX.countUp($("coin-num"), 0, gain, 900);
     if (clear) FX.burst($("final"), 80, 12);
+    setTimeout(function () { if (flow.alive()) { S.play("coin"); FX.burst($("gaincoin"), 16, 6); } }, 500);
     const b = await waitPick(flow);
     S.play("tap");
-    if (b.dataset.pick === "again") run(trip, info.cityId); else run(title);
+    if (b.dataset.pick === "again") run(trip, info.cityId);
+    else run(b.dataset.pick === "collection" ? collection : title);
   }
 
   function review(m) {
@@ -431,10 +498,95 @@
       "<p>" + r(q.detail) + "</p></div>";
   }
 
+  // ---------- コレクション ----------
+  function coinTag(n) { return '<span class="coins"><img src="assets/coin.png" alt="コイン">' + num(n) + "</span>"; }
+  // 隠しの工芸は、親方の試験に1回合格すると見られる
+  function isVisible(craft) { return craft.city !== "hidden" || my.passed > 0; }
+  function canCollect() {
+    return DENTOME.crafts.some(function (c) {
+      return isVisible(c) && c.collection.some(function (i) { return !my.owned.includes(i.id) && i.price <= my.coins; });
+    });
+  }
+
+  async function collection(flow) {
+    S.bgm("bgmTitle");
+    place.innerHTML = "コレクション";
+    show("", "collection");
+    paintCollection();
+    for (;;) {
+      const b = await waitPick(flow);
+      S.play("tap");
+      if (b.dataset.pick === "back") return run(choose);
+      openItem(b.dataset.pick, false);
+    }
+  }
+
+  function paintCollection() {
+    const total = DENTOME.crafts.reduce(function (n, c) { return n + c.collection.length; }, 0);
+    const top = screen.scrollTop;
+    screen.innerHTML =
+      '<p class="purse">' + coinTag(my.coins) + "<span>" + r("{集|あつ}めた ") + "<b>" + my.owned.length + "/" + total + "</b></span>" +
+        "<span>" + r("{倍率|ばいりつ}") + " <b>+" + multText(my.owned.length * B.collectMult) + "</b></span></p>" +
+      DENTOME.crafts.map(function (c) {
+        if (!isVisible(c)) {
+          return '<section class="craft secret"><h2>？？？</h2><p>' + r("{親方|おやかた}の{試験|しけん}に{合格|ごうかく}すると、{見|み}られるよ") + "</p></section>";
+        }
+        return '<section class="craft"><h2>' + r(c.name) + '</h2><div class="shelf">' + c.collection.map(function (i) {
+          const have = my.owned.includes(i.id);
+          return '<button class="item' + (have ? " have" : i.price <= my.coins ? " can" : "") + '" data-pick="' + i.id + '" type="button">' + icon(i) +
+            (have ? "<b>" + r("{集|あつ}めた") + "</b>" : coinTag(i.price)) + "</button>";
+        }).join("") + "</div></section>";
+      }).join("") +
+      '<button class="big" data-pick="back" type="button">もどる</button>';
+    screen.scrollTop = top;
+  }
+
+  // 集めると起きることの説明
+  function giftText(g) {
+    const find = function (id) { return DENTOME.treasures.concat(DENTOME.cards).find(function (d) { return d.id === id; }); };
+    if (g.unlock) return "{市場|いちば}に、" + (g.unlock[0] === "t" ? "お{宝|たから}" : "カード") + "「" + find(g.unlock).name + "」がならぶ";
+    if (g.startCard) return "{最初|さいしょ}の{山札|やまふだ}に、カード「" + find(g.startCard).name + "」が1{枚|まい}ふえる";
+    return "{市場|いちば}に、{隠|かく}しお{宝|たから}が{出|で}やすくなる";
+  }
+
+  function openItem(id, justGot) {
+    const craft = DENTOME.crafts.find(function (c) { return c.collection.some(function (i) { return i.id === id; }); });
+    const i = craft.collection.find(function (x) { return x.id === id; });
+    const have = my.owned.includes(id), lack = i.price - my.coins;
+    panel.hidden = false;
+    panel.innerHTML = '<div class="sheet detail' + (have ? " have" : "") + '">' +
+      (justGot ? '<p class="got">' + r("{手|て}に{入|い}れた！") + "</p>" : "") +
+      '<img id="item-pic" src="' + i.image + '" alt=""><h2>' + r(i.name) + "</h2>" +
+      '<p class="about">' + r(craft.description) + "</p>" +
+      '<p class="gift">' + r((have ? "" : "{集|あつ}めると…") + giftText(i.gift) + "。{倍率|ばいりつ}もいつも +" + B.collectMult + "。") + "</p>" +
+      (have ? "" : lack > 0
+        ? '<div class="big closed">' + r("あとコイン" + num(lack) + "{枚|まい}") + "</div>"
+        : '<button class="big main" data-do="buy" data-id="' + id + '" type="button">' + r("コイン" + i.price + "{枚|まい}で{集|あつ}める") + "</button>") +
+      '<button class="big' + (have ? " main" : "") + '" data-do="close" type="button">' + r("{閉|と}じる") + "</button></div>";
+  }
+
+  function buy(id) {
+    const i = DENTOME.crafts.flatMap(function (c) { return c.collection; }).find(function (x) { return x.id === id; });
+    if (my.owned.includes(id) || i.price > my.coins) return;
+    my.coins -= i.price;
+    my.owned.push(id);
+    SAVE.commit();
+    paintCollection();
+    openItem(id, true);
+    S.play("collect");
+    FX.pop($("item-pic"), 1.3);
+    FX.burst($("item-pic"), 60, 11);
+  }
+
   // ---------- 右上のボタン ----------
+  function applyRuby() {
+    document.body.classList.toggle("no-ruby", !my.ruby);
+    $("btn-ruby").setAttribute("aria-pressed", String(my.ruby));
+  }
   $("btn-ruby").addEventListener("click", function () {
-    const off = document.body.classList.toggle("no-ruby");
-    this.setAttribute("aria-pressed", String(!off));
+    my.ruby = !my.ruby;
+    SAVE.commit();
+    applyRuby();
     S.play("tap");
   });
 
@@ -453,8 +605,8 @@
         '<button class="big main" data-do="close" type="button">' + r("{閉|と}じる") + "</button>") + "</div>";
     const vol = $("vol");
     if (vol) {
-      vol.addEventListener("input", function () { S.setVolume(vol.value / 100); });
-      vol.addEventListener("change", function () { S.play("correct"); });
+      vol.addEventListener("input", function () { my.volume = vol.value / 100; S.setVolume(my.volume); });
+      vol.addEventListener("change", function () { SAVE.commit(); S.play("correct"); });
     }
   }
 
@@ -462,7 +614,8 @@
     const b = e.target.closest("[data-do]");
     const act = b ? b.dataset.do : e.target === panel ? "close" : null;
     if (!act) return;
-    if (act === "sound") { S.setOn(!S.isOn()); openPanel(false); }
+    if (act === "buy") return buy(b.dataset.id);
+    if (act === "sound") { my.sound = !S.isOn(); S.setOn(my.sound); SAVE.commit(); openPanel(false); }
     if (act === "ask") openPanel(true);
     if (act === "close" || act === "quit") panel.hidden = true;
     if (act === "quit") run(title);
@@ -470,6 +623,9 @@
   });
 
   // ---------- 始まり ----------
+  applyRuby();
+  S.setOn(my.sound);
+  S.setVolume(my.volume);
   document.addEventListener("click", S.unlock, true);                        // 最初のタップで音を使えるようにする
   document.addEventListener("touchstart", function () {}, { passive: true }); // iPhoneで、押した瞬間にボタンを沈ませるため
   run(title);

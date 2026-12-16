@@ -1,7 +1,7 @@
 // 手札カード（1問ごとに使うか選ぶ）のデータ。もとは chat_data/cards.js。
 //
 // name=名前  short=手札に出す短い説明  text=市場に出す説明  fact=工芸の特徴
-// effect=効果の中身  open: false は、まだ市場に並べないもの（コインはフェーズ4で作る）
+// effect=効果の中身（数字を変えたら、short と text の数字も一緒に直すこと）
 window.DENTOME = window.DENTOME || {};
 DENTOME.cards = [
   {
@@ -134,7 +134,6 @@ DENTOME.cards = [
     effect: { type: "coinAdd", add: 10 },
     source: "https://www.maff.go.jp/kanto/chiikinet/yamanashi/gaiyou/pdf/202507_gaiyou.pdf",
     short: "コイン+10",
-    image: "assets/card-grape.png",
-    open: false
+    image: "assets/card-grape.png"
   }
 ];

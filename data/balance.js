@@ -30,6 +30,23 @@ DENTOME.balance = {
     "c-megane-kukkiri", "c-shikki-furo", "c-crystal-ishidori", "c-shikki-chinkinto", "c-megane-choba-ouen"
   ],
 
+  // --- ミニゲーム（針を緑のところで止める）---
+  miniPerTrip: 1,                     // 1回の旅で何回出るか（0〜3）。出る工房はランダム
+  miniGreat: { size: 0.09, mult: 3 }, // 金色の幅（0.09 = 全体の9%）と、その工房の得点にかかる倍率
+  miniGood:  { size: 0.30, mult: 2 }, // 緑の幅（金色もふくむ）と倍率
+  miniMiss:  1.2,                     // はずれたときの倍率
+  miniSweep: [1.2, 1.05, 0.9],        // 針が端から端まで動く秒数。左から 1つ目・2つ目・3つ目の工房
+  miniLimit: 10,                      // 何秒で時間切れになるか
+
+  // --- コレクション ---
+  collectMult: 0.07,                  // 集めた工芸品1つにつき、倍率に足す数（18個全部で +1.26）
+
+  // --- コイン ---
+  coinBase: 5,                        // 旅に出れば必ずもらえる
+  coinPerWorkshop: 5,                 // ノルマを1つ達成するごとに
+  coinPass: 15,                       // 親方の試験に合格すると
+  coinScoreRate: 0.2,                 // 点によるコイン ＝ 点の平方根 × この数（1万点なら 100×0.2＝20）
+
   // --- テンポ（ミリ秒。1000 = 1秒）---
   explainMs: 1500,                    // 解説を見せる時間（数字の演出が終わってから）
   scoreAnimMs: 1300,                  // 得点演出の長さの上限

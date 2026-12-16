@@ -76,6 +76,10 @@ DENTOME.sound = (function () {
     getItem:    function () { tone(659, 0, 0.12, "triangle", 0.2); tone(988, 0.07, 0.35, "triangle", 0.2); },
     card:       function () { tone(330, 0, 0.16, "triangle", 0.18, 880); tone(1319, 0.1, 0.2, "sine", 0.12); },
     examStart:  function () { [0, 0.22, 0.38, 0.5].forEach(function (d) { tone(98, d, 0.3, "sine", 0.4, 55); }); tone(294, 0.6, 0.7, "triangle", 0.16); tone(440, 0.6, 0.7, "triangle", 0.12); },
+    gaugeHit:   function () { [659, 880, 1175, 1568].forEach(function (f, i) { tone(f, i * 0.06, 0.35, "triangle", 0.18); }); },
+    gaugeMiss:  function () { tone(300, 0, 0.18, "triangle", 0.18, 200); tone(220, 0.14, 0.25, "triangle", 0.15, 160); },
+    coin:       function () { tone(988, 0, 0.08, "square", 0.07); tone(1319, 0.07, 0.3, "square", 0.07); },
+    collect:    function () { [523, 659, 784, 1047, 1319].forEach(function (f, i) { tone(f, i * 0.09, 0.5, "triangle", 0.16); }); },
     result:     function () { [392, 523, 659, 784].forEach(function (f, i) { tone(f, i * 0.1, 0.6, "triangle", 0.14); }); }
   };
 
