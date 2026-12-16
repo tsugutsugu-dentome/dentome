@@ -8,7 +8,7 @@
 | 場面 | 曲名 | 曲のページ |
 |---|---|---|
 | タイトル・結果・コレクション | Shizima4 | https://peritune.com/blog/2021/06/06/shizima4/ |
-| 工房 | Michikusa3 | https://peritune.com/blog/2019/11/05/michikusa3/ |
+| 工房 | EpicBattle_J | https://peritune.com/blog/2021/09/16/epicbattle_j/ |
 | 市場 | Ohayashi2（A） | https://peritune.com/blog/2020/09/13/ohayashi2/ |
 | 親方の試験 | Kengeki | https://peritune.com/blog/2021/08/17/kengeki/ |
 
