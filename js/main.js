@@ -5,6 +5,7 @@
   const r = DENTOME.text.ruby, num = DENTOME.text.num, multText = DENTOME.text.mult;
   const $ = function (id) { return document.getElementById(id); };
   const screen = $("screen"), place = $("place"), panel = $("panel");
+  const E_PASS = "{合格|ごうかく}！";
   const TAP_GUARD = 250;   // 画面が変わった直後の、うっかり2度押しを無視する時間（ミリ秒）
 
   // ---------- 流れの管理 ----------
@@ -56,12 +57,17 @@
   }
 
   async function banner(flow, title, sub, kind, ms) {
+    const door = !kind || kind === "master";      // 工房と試験の始まりは、ふすまが閉まって開く
     const el = document.createElement("div");
-    el.className = "banner " + (kind || "");
-    el.innerHTML = "<div><h2>" + r(title) + "</h2><p>" + r(sub) + "</p></div>";
+    el.className = "banner " + (kind || "") + (door ? " door" : "");
+    el.innerHTML = (door ? '<i class="leaf"></i><i class="leaf right"></i>' : "") +
+      "<div><h2>" + r(title) + "</h2><p>" + r(sub) + "</p>" +
+      (kind === "win" ? '<span class="stamp" aria-hidden="true">' + (E_PASS === title ? "合格" : "達成") + "</span>" : "") + "</div>";
     screen.appendChild(el);
     await wait(flow, ms || B.bannerMs);
-    el.remove();
+    if (!door) return el.remove();
+    el.classList.add("open");                     // 開く間に、次の問題はもう始まっている
+    setTimeout(function () { el.remove(); }, 300);
   }
 
   // ---------- タイトル ----------
@@ -191,8 +197,8 @@
 
     if (E.isCleared(t)) {
       S.play("quotaClear");
-      FX.burst($("quota-bar"), 40, 10);
-      await banner(flow, exam ? "{合格|ごうかく}！" : "ノルマ{達成|たっせい}！", num(t.workshopScore) + "{点|てん}", "win");
+      FX.goldRain(exam ? 90 : 40, exam ? 22 : 15);
+      await banner(flow, exam ? E_PASS : "ノルマ{達成|たっせい}！", num(t.workshopScore) + "{点|てん}", "win");
     } else {
       S.play("quotaFail");
       await banner(flow, "ノルマに{届|とど}かず…", "あと " + num(E.quota(t) - t.workshopScore) + "{点|てん}", "lose");
@@ -241,7 +247,8 @@
     else {
       S.play("gaugeHit");
       FX.burst($("needle"), res.kind === "great" ? 70 : 36, res.kind === "great" ? 12 : 8);
-      if (res.kind === "great") FX.shake($("app"), 6);
+      FX.ring($("needle"), res.kind === "great" ? 190 : 110);
+      if (res.kind === "great") { FX.shake($("app"), 6); FX.flash(); FX.goldRain(50, 18); }
     }
     FX.pop(el.querySelector(".stop"), 1.15);
     await wait(flow, B.explainMs);
@@ -260,7 +267,11 @@
     FX.countUp($("shop-score"), before, t.workshopScore, 350);
     const bar = $("quota-bar");
     bar.style.width = Math.min(100, 100 * t.workshopScore / E.quota(t)) + "%";
-    bar.classList.toggle("full", E.isCleared(t));
+    if (E.isCleared(t) && !bar.classList.contains("full")) {     // ノルマを超えた瞬間
+      bar.classList.add("full");
+      FX.burst(bar.parentNode, 30, 9);
+      FX.pop(bar.parentNode, 1.05);
+    }
   }
 
   // 手札。active が false の間（答えたあとなど）は使えない
@@ -283,8 +294,13 @@
     return t.combo >= 1 ? t.combo + "{問|もん}{連続|れんぞく}{正解中|せいかいちゅう}" : "";
   }
 
+  // 連続正解が続くほど、画面のふちが燃えるように光る
+  function showHeat(t) { screen.style.setProperty("--heat", Math.min(1, Math.max(0, t.combo - 1) / 8)); }
+
   async function question(flow, t) {
     const cur = E.nextQuestion(t);
+    let rained = false;       // 金粉が降ったら、そのぶん解説を長く見せる
+    showHeat(t);
     showCalc(t, firstNote(t, cur));
     $("paper").className = "paper";
     $("paper").innerHTML = "<p>" + r(cur.question.q) + "</p>";
@@ -304,7 +320,7 @@
       if (!E.canUse(t, card)) return FX.shake(b, 4);
       lastTap = performance.now();
       const before = t.workshopScore;
-      FX.burst(b, 18, 7);
+      FX.throwCard(b, $("score"));
       const gained = E.useCard(t, Number(b.dataset.card));
       S.play("card");
       cur.choices.forEach(function (c, i) {
@@ -331,13 +347,15 @@
       buttons[i].classList.add(c.right ? "right" : c === choice ? "wrong" : "dim");
     });
     $("paper").className = "paper " + (res.correct ? "ok" : "ng");
-    $("paper").innerHTML = "<h3>" + r(res.correct ? "{正解|せいかい}！" : choice ? "おしい！" : "{時間切|じかんぎ}れ") + "</h3><p>" + r(cur.question.explain) + "</p>";
+    $("paper").innerHTML = "<h3>" + r(res.correct ? "{正解|せいかい}！" : choice ? "おしい！" : "{時間切|じかんぎ}れ") + "</h3><p>" + r(cur.question.explain) + "</p>" +
+      (res.correct ? '<span class="stamp" aria-hidden="true">' + (t.combo >= 9 ? "極" : t.combo >= 6 ? "匠" : t.combo >= 3 ? "良" : "正") + "</span>" : "");
 
+    showHeat(t);
     const keeper = res.saved === undefined ? null : t.treasures[res.saved].data;
     if (res.correct) {
       S.play("correct");
       FX.pop(buttons[cur.choices.indexOf(choice)], 1.04);
-      await scoreShow(flow, t, res, before, res.grow ? t.treasures[res.grow.index].data.name + " {基本点|きほんてん}+" + num(res.grow.add) : "");
+      rained = await scoreShow(flow, t, res, before, res.grow ? t.treasures[res.grow.index].data.name + " {基本点|きほんてん}+" + num(res.grow.add) : "");
     } else {
       S.play("wrong");
       FX.shake(screen, 5);
@@ -349,7 +367,7 @@
         $("score").innerHTML = '<div class="gain zero">0' + r("{点|てん}") + '</div><div class="step">' + r(note) + "</div>";
       }
     }
-    await wait(flow, B.explainMs);
+    await wait(flow, B.explainMs + (rained ? B.goldRainMs : 0));
   }
 
   // お宝の絵をはねさせる
@@ -364,13 +382,20 @@
     const pace = Math.min(B.stepMs, (B.scoreAnimMs - 150) / (res.steps.length + 1));
     $("score").innerHTML = '<div class="calc"><span class="point" id="point">' + num(res.point) + '</span><i>×</i><span class="mult" id="mult">' + multText(res.start) + '</span></div><div class="step" id="step"></div>';
     FX.pop($("point"));
-    let fast = await wait(flow, pace);
+    let fast = await wait(flow, pace), rained = false;
     for (let i = 0; i < res.steps.length && !fast; i++) {
       const s = res.steps[i];
-      let label;
+      let label, lucky = false;
       if (s.kind === "treasure") {
-        label = t.treasures[s.index].data.name;
-        FX.burst(fire(s.index), 8 + i * 2, 5 + i);
+        const d = t.treasures[s.index].data;
+        label = d.name;
+        FX.fly(fire(s.index), $("mult"));
+        if (d.effect.type === "randomMult") {           // 蒔絵が当たった：画面いっぱいに金粉が降る
+          label = "{金粉|きんぷん}が{舞|ま}った！";
+          lucky = rained = true;
+          FX.flash();
+          FX.goldRain(95, 26);
+        }
       } else {
         label = s.kind === "combo" ? s.combo + "{問|もん}{連続|れんぞく}"
           : s.kind === "set" ? DENTOME.tagNames[s.tag] + "そろい"
@@ -379,17 +404,29 @@
       }
       S.play("treasure", i);
       $("step").innerHTML = r(label) + " <b>" + s.op + multText(s.by) + "</b>";
+      $("step").classList.toggle("lucky", lucky);
       $("mult").textContent = multText(s.mult);
       FX.pop($("mult"), Math.min(1.7, 1.3 + i * 0.08));
-      fast = await wait(flow, pace);
+      FX.ring($("mult"), 46 + i * 8);
+      fast = await wait(flow, pace + (lucky ? B.goldRainMs : 0));
     }
     // 点が大きいほど、派手にする
     const big = Math.max(0, Math.log10(Math.max(1, res.gained)) - 1.5);
-    $("score").innerHTML = '<div class="gain" style="--big:' + Math.min(1, big / 3) + '">+' + num(res.gained) + '</div><div class="step">' + r(note) + "</div>";
-    FX.burst($("score"), Math.round(14 + big * 30), 6 + big * 3);
-    if (big > 1) FX.shake($("app"), big * 3);
+    $("score").innerHTML = '<div class="gain' + (big > 1 ? " brush" : "") + '" style="--big:' + Math.min(1, big / 3) + '"><span>+' + num(res.gained) + '</span></div><div class="step">' + r(note) + "</div>";
+    FX.burst($("score"), Math.round(12 + big * 22), 6 + big * 3);
+    if (big > 1) { FX.shake($("app"), big * 3); FX.ring($("score"), 90 + big * 50); }
+    if (big > 2.5 && !rained) { FX.flash(); FX.goldRain(40, 18); rained = true; }
+    const praise = B.praise.find(function (p) { return res.gained >= p.over; });
+    if (praise) {
+      const el = document.createElement("div");
+      el.className = "praise";
+      el.innerHTML = "<span>" + r(praise.text) + "</span>";
+      screen.appendChild(el);
+      setTimeout(function () { el.remove(); }, 950);
+    }
     S.play("total");
     showShopScore(t, before);
+    return rained;
   }
 
   // ---------- 制限時間 ----------
@@ -482,8 +519,8 @@
       '<button class="small" data-pick="title" type="button">タイトルへ</button></div></div>', "result");
     FX.countUp($("final"), 0, t.score, 800);
     FX.countUp($("coin-num"), 0, gain, 900);
-    if (clear) FX.burst($("final"), 80, 12);
-    setTimeout(function () { if (flow.alive()) { S.play("coin"); FX.burst($("gaincoin"), 16, 6); } }, 500);
+    if (clear) { FX.flash(); FX.goldRain(90, 22); }
+    setTimeout(function () { if (flow.alive()) { S.play("coin"); FX.coins($("gaincoin"), Math.min(24, 6 + Math.round(gain / 5))); } }, 500);
     const b = await waitPick(flow);
     S.play("tap");
     if (b.dataset.pick === "again") run(trip, info.cityId);
@@ -575,7 +612,9 @@
     openItem(id, true);
     S.play("collect");
     FX.pop($("item-pic"), 1.3);
-    FX.burst($("item-pic"), 60, 11);
+    FX.flash();
+    FX.burst($("item-pic"), 40, 12);
+    FX.goldRain(60, 20);
   }
 
   // ---------- 右上のボタン ----------
