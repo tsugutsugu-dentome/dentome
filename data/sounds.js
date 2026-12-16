@@ -22,7 +22,7 @@ DENTOME.sounds = {
   collect:    { file: "sounds/collect.wav" },
   result:     { file: "sounds/result.wav" },
   bgmTitle:   { file: "sounds/bgm-title.wav",  loop: true },
-  bgmTrip:    { file: "sounds/bgm-trip.wav",   loop: true },
+  bgmTrip:    { file: "sounds/bgm-trip.wav",   loop: true, loudness: -21 }  /* この曲だけ小さめ（ほかは -18。数字が小さいほど静か） */,
   bgmMarket:  { file: "sounds/bgm-market.wav", loop: true },
   bgmExam:    { file: "sounds/bgm-exam.wav",   loop: true }
 };
