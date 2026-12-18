@@ -127,7 +127,11 @@ DENTOME.engine = (function () {
   }
   function bossRule(trip) { return !trip.exam || bossCanceled(trip) ? {} : trip.exam.rule; }
   function examRule(trip) { return isExam(trip) ? bossRule(trip) : {}; }
-  function quota(trip) { return trip.rank.quota[trip.workshop]; }
+  // ノルマ。段位に町ごとのノルマ（quotaByCity）があれば、そちらを使う
+  function quota(trip) {
+    const byCity = trip.rank.quotaByCity && trip.rank.quotaByCity[trip.cityId];
+    return (byCity || trip.rank.quota)[trip.workshop];
+  }
   function isCleared(trip) { return trip.workshopScore >= quota(trip); }
 
   function goNextWorkshop(trip) {
