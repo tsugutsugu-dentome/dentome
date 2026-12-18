@@ -47,6 +47,18 @@
     });
   }
 
+  // 画面のどこかをタップするまで待つ
+  function waitTap(flow) {
+    return new Promise(function (done, fail) {
+      const start = performance.now();
+      screen.addEventListener("click", function onTap() {
+        if (performance.now() - start < TAP_GUARD) return;
+        screen.removeEventListener("click", onTap);
+        if (flow.alive()) done(); else fail(STOP);
+      });
+    });
+  }
+
   function show(html, name) {
     screen.className = "screen " + name;
     screen.innerHTML = html;
@@ -132,6 +144,7 @@
     for (;;) {
       await workshop(flow, t, city);
       if (!E.isCleared(t) || E.isExam(t)) break;
+      await fukubiki(flow, t);
       await market(flow, t);
       E.goNextWorkshop(t);
     }
@@ -453,6 +466,123 @@
         requestAnimationFrame(step);
       })(last);
     });
+  }
+
+  // ---------- 運の要素（共通の部品）----------
+  // 仮の絵。運の要素の絵はまだないので、CSSで描いた形を出す。
+  // assets/ に「名前.png」を置くと、その絵にそのまま差しかわる（.drawn がつく）
+  const artFound = {};      // 名前 → true（絵がある）・false（ない）。2回目からは確かめない
+  function art(name, cls, style) {
+    const found = artFound[name];
+    return '<span class="art ' + cls + (found ? " drawn" : "") + '"' + (style ? ' style="' + style + '"' : "") + ">" +
+      (found === false ? "" : '<img src="assets/' + name + '.png" alt="" data-art="' + name + '">') + "</span>";
+  }
+  function onArt(e) {
+    const img = e.target, name = img && img.dataset && img.dataset.art;
+    if (!name) return;
+    artFound[name] = e.type === "load";
+    if (e.type === "load") img.parentNode.classList.add("drawn"); else img.remove();
+  }
+  document.addEventListener("load", onArt, true);
+  document.addEventListener("error", onArt, true);
+
+  // 運で出たものを見せる札。豆知識（fact）を必ずいっしょに出す（運で出た瞬間に学べるように）。タップで閉じる
+  // rows：[{ pic: 絵, label: 小さい見出し, name: 何が出たか, effect: 効果の説明, fact: 豆知識, kind: 見た目の種類 }]
+  async function luckCard(flow, heading, rows, kind) {
+    const el = document.createElement("div");
+    el.className = "luck " + (kind || "");
+    el.innerHTML = '<div class="luck-card">' + (heading ? "<h2>" + r(heading) + "</h2>" : "") +
+      rows.map(function (x) {
+        return '<div class="luck-row ' + (x.kind || "") + '"><span class="prize-pic">' + x.pic + "</span>" +
+          "<div>" + (x.label ? "<small>" + r(x.label) + "</small>" : "") + "<b>" + r(x.name) + "</b>" + (x.effect ? "<p>" + r(x.effect) + "</p>" : "") + "</div>" +
+          '<p class="mame"><span>' + r("{豆知識|まめちしき}") + "</span>" + r(x.fact) + "</p></div>";
+      }).join("") +
+      '<p class="luck-next">' + r("タップでつぎへ") + "</p></div>";
+    screen.appendChild(el);
+    await waitTap(flow);
+    el.remove();
+  }
+
+  // その町の工芸の豆知識を1つ（コインなど、それ自体に豆知識がないものが出たとき用）
+  function cityFact(cityId) {
+    const list = DENTOME.treasures.concat(DENTOME.cards).filter(function (d) { return d.city === cityId && d.fact; });
+    return list[Math.floor(Math.random() * list.length)].fact;
+  }
+
+  // ---------- 福引き ----------
+  // 工房をクリアしたあと、市場の前に。工房で正解した数だけ回せる
+  const BALL_RANK = ["white", "red", "blue", "gold"];   // うしろほど良い玉。いちばん良い玉の音を鳴らす
+  const BALL_SOUND = { white: "ballWhite", red: "ballRed", blue: "ballBlue", gold: "ballGold" };
+  function ball(b, cls, style) { return art("luck-ball-" + b.id, "ball " + b.id + " " + (cls || ""), style); }
+
+  async function fukubiki(flow, t) {
+    let left = E.fukubikiSpins(t);
+    if (!left) return;         // 1問も正解していなければ回せない
+    S.bgm("bgmMarket");
+    show(
+      '<h1 class="heading">' + r("{福引|ふくび}き") + "<small>" + r("{工房|こうぼう}で{正解|せいかい}した{数|かず}だけ{回|まわ}せるよ") + "</small></h1>" +
+      '<div class="gara-box">' + art("luck-garagara", "garagara") + '<div class="tray" id="tray"></div></div>' +
+      '<p class="spins" id="spins"></p>' +
+      '<div class="fuku-buttons" id="fuku-buttons"></div>', "fukubiki");
+    function paintLeft() {
+      place.innerHTML = r("{福引|ふくび}き") + "<small>" + r("のこり " + left + "{回|かい}") + "</small>";
+      $("spins").innerHTML = r("のこり ") + "<b>" + left + "</b>" + r("{回|かい}");
+    }
+    while (left > 0) {
+      paintLeft();
+      $("fuku-buttons").innerHTML = '<button class="big main" data-pick="one" type="button">' + r("{回|まわ}す") + "</button>" +
+        (left > 1 ? '<button class="big" data-pick="all" type="button">' + r("まとめて{回|まわ}す（" + left + "{回|かい}）") + "</button>" : "");
+      const n = (await waitPick(flow)).dataset.pick === "all" ? left : 1;
+      $("fuku-buttons").innerHTML = "";
+      const results = [];
+      for (let i = 0; i < n; i++) results.push(E.spinFukubiki(t));
+      left -= n;
+      paintLeft();
+      await spinShow(flow, results);
+      const gold = results.some(function (x) { return x.type === "invitation"; });
+      await luckCard(flow, n > 1 ? "{福引|ふくび}きの{結果|けっか}" : "", results.map(function (x) { return prizeRow(x, t); }), gold ? "gold" : "");
+    }
+  }
+
+  // ガラガラを回して、玉を出す（タップで早送り。ぜんぶで B.luckMs 以内）
+  async function spinShow(flow, results) {
+    const gara = document.querySelector(".garagara");
+    gara.classList.remove("turn"); void gara.offsetWidth; gara.classList.add("turn");
+    S.play("fukuSpin");
+    const skipped = await wait(flow, B.fukuSpinMs);
+    gara.classList.remove("turn");
+    $("tray").innerHTML = results.map(function (x, i) {
+      return ball(x.ball, "out", "animation-delay:" + i * 0.05 + "s");
+    }).join("");
+    const best = results.reduce(function (a, x) { return Math.max(a, BALL_RANK.indexOf(x.ball.id)); }, 0);
+    S.play(BALL_SOUND[BALL_RANK[best]]);
+    FX.burst($("tray").lastChild, best >= 2 ? 26 : 12, best >= 2 ? 8 : 5);
+    if (BALL_RANK[best] === "gold") { S.play("invite"); FX.flash(); FX.goldRain(60, 18); }
+    if (!skipped) await wait(flow, B.fukuBallMs);
+  }
+
+  // 福引きで出たものを、札の1行にする
+  function prizeRow(x, t) {
+    const b = x.ball, mark = ball(b, "badge");
+    if (x.type === "card") return {
+      pic: icon(x.data) + mark, kind: b.id, fact: x.data.fact, effect: x.data.text,
+      label: b.name + "　カードを1{枚|まい}", name: x.data.name
+    };
+    if (x.type === "treasure") return {
+      pic: icon(x.data) + mark, kind: b.id, fact: x.data.fact, effect: x.data.text,
+      label: b.name + "　お{宝|たから}を1つ", name: x.data.name
+    };
+    if (x.type === "invitation") return {
+      pic: art("luck-invitation", "invitation") + mark, kind: "gold",
+      effect: "{次|つぎ}の{工房|こうぼう}の{前|まえ}に、ボーナスステージ（{福島県|ふくしまけん}{浪江町|なみえまち}）へ{寄|よ}り{道|みち}できる",
+      fact: DENTOME.crafts.find(function (c) { return c.id === "obori-soma"; }).description,
+      label: b.name, name: "{浪江町|なみえまち}への{招待状|しょうたいじょう}！"
+    };
+    return {
+      pic: '<img src="assets/coin.png" alt="">' + mark, kind: b.id, fact: cityFact(t.cityId),
+      effect: x.full ? "お{宝|たから}がいっぱいなので、かわりにコイン。{旅|たび}のあとにもらえるよ" : "{旅|たび}のあとに、ほかのコインといっしょにもらえるよ",
+      label: b.name, name: "コイン" + x.coins + "{枚|まい}"
+    };
   }
 
   // ---------- 市場 ----------

@@ -130,7 +130,21 @@ DENTOME.sound = (function () {
     gaugeMiss:  function () { tone(300, 0, 0.18, "triangle", 0.18, 200); tone(220, 0.14, 0.25, "triangle", 0.15, 160); },
     coin:       function () { tone(988, 0, 0.08, "square", 0.07); tone(1319, 0.07, 0.3, "square", 0.07); },
     collect:    function () { [523, 659, 784, 1047, 1319].forEach(function (f, i) { tone(f, i * 0.09, 0.5, "triangle", 0.16); }); },
-    result:     function () { [392, 523, 659, 784].forEach(function (f, i) { tone(f, i * 0.1, 0.6, "triangle", 0.14); }); }
+    result:     function () { [392, 523, 659, 784].forEach(function (f, i) { tone(f, i * 0.1, 0.6, "triangle", 0.14); }); },
+    // 運の要素
+    weatherSpin: function () { tone(1320, 0, 0.05, "sine", 0.08); },
+    weatherStop: function () { tone(784, 0, 0.18, "triangle", 0.18); tone(1175, 0.1, 0.4, "triangle", 0.16); },
+    fukuSpin:   function () { for (let i = 0; i < 9; i++) tone(260 + 90 * (i % 3), i * 0.08, 0.05, "square", 0.05); },
+    ballWhite:  function () { tone(880, 0, 0.2, "sine", 0.2); },
+    ballRed:    function () { tone(659, 0, 0.14, "triangle", 0.2); tone(988, 0.08, 0.3, "triangle", 0.18); },
+    ballBlue:   function () { [784, 988, 1319].forEach(function (f, i) { tone(f, i * 0.07, 0.35, "triangle", 0.17); }); },
+    ballGold:   function () { [784, 988, 1175, 1568, 1976].forEach(function (f, i) { tone(f, i * 0.07, 0.5, "triangle", 0.17); }); },
+    invite:     function () { [0, 0.45].forEach(function (d) { tone(1568, d, 1.2, "sine", 0.22); tone(2350, d, 0.8, "sine", 0.08); }); },
+    stone1:     function () { tone(500, 0, 0.12, "square", 0.08, 200); tone(1046, 0.08, 0.3, "triangle", 0.16); },
+    stone2:     function () { tone(500, 0, 0.12, "square", 0.08, 200); [1046, 1319, 1568].forEach(function (f, i) { tone(f, 0.08 + i * 0.07, 0.4, "triangle", 0.16); }); },
+    stone3:     function () { tone(500, 0, 0.12, "square", 0.08, 200); [1046, 1319, 1568, 2093, 2637].forEach(function (f, i) { tone(f, 0.08 + i * 0.07, 0.6, "triangle", 0.16); }); },
+    kiln:       function () { tone(110, 0, 0.5, "sine", 0.35, 70); tone(587, 0.2, 0.5, "triangle", 0.14); },
+    maboroshi:  function () { [523, 659, 784, 1047, 1319, 1568].forEach(function (f, i) { tone(f, i * 0.1, 0.9, "sine", 0.15); }); }
   };
 
   // n は「続けて何回目か」。お宝の発動音だけに使う

@@ -13,6 +13,16 @@ DENTOME.engine = (function () {
     return a;
   }
   function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
+  // weight（出やすさの比）にしたがって1つ選ぶ。運の要素（天気・福引き・原石）はすべてこれを使う
+  function pickWeighted(list) {
+    const total = list.reduce(function (sum, x) { return sum + x.weight; }, 0);
+    let roll = Math.random() * total;
+    for (let i = 0; i < list.length; i++) {
+      roll -= list[i].weight;
+      if (roll < 0) return list[i];
+    }
+    return list[list.length - 1];
+  }
 
   // ---------- 旅の始まり ----------
   // owned は、集めた工芸品の id の一覧（コレクション）
@@ -43,6 +53,7 @@ DENTOME.engine = (function () {
       usedIds: {},            // この旅で出した問題
       mistakes: [],           // まちがえた問題（ふりかえり用）
       retried: {},            // もう一度出した問題
+      invitation: null,       // 福引きの金の玉でもらった招待状（行けるボーナスステージ）。1回の旅で1枚まで
       exam: pick(DENTOME.exams),
       current: null
     };
@@ -365,7 +376,8 @@ DENTOME.engine = (function () {
     const isNew = function (d) { return !(seen || []).includes(d); };
     const newFirst = function (list) { return shuffle(list).sort(function (a, b) { return isNew(b) - isNew(a); }); };
     const own = trip.treasures.map(function (t) { return t.data; });
-    const pool = DENTOME.treasures.filter(function (d) { return !own.includes(d) && isOpen(trip, d) && isUseful(trip, d); });
+    // 浪江町（ボーナスステージ）のお宝は、市場には並ばない
+    const pool = DENTOME.treasures.filter(function (d) { return d.city !== "namie" && !own.includes(d) && isOpen(trip, d) && isUseful(trip, d); });
     const hidden = pool.filter(function (d) { return d.city === "hidden" && isNew(d); });
     const normal = newFirst(pool.filter(function (d) { return d.city !== "hidden"; }));
     const more = trip.treasures.reduce(function (n, t) {
@@ -380,6 +392,45 @@ DENTOME.engine = (function () {
     if (noCards) list.push.apply(list, normal.filter(function (d) { return !list.includes(d); }).slice(0, B.marketCards));
     return list.map(function (d) { return { type: "treasure", data: d }; })
       .concat(cards.map(function (d) { return { type: "card", data: d }; }));
+  }
+
+  // ---------- 福引き ----------
+  // 工房をクリアしたあと、市場の前に回す。正解した数だけ回せる（運が回るのは、正解したあとだけ）
+  function fukubikiSpins(trip) { return trip.workshopCorrect * DENTOME.luck.fukubiki.spinsPerCorrect; }
+
+  // 1回まわして、出た玉のものを渡す。
+  // 返すもの：{ ball: 出た玉, type: "coin" | "card" | "treasure" | "invitation", coins, data, full }
+  function spinFukubiki(trip) {
+    // 招待状（金の玉）は1回の旅で1枚まで。もう持っていたら、金の玉は入っていないものとして選ぶ
+    const balls = DENTOME.luck.fukubiki.balls.filter(function (b) { return b.prize.type !== "bonusStage" || !trip.invitation; });
+    const ball = pickWeighted(balls), prize = ball.prize;
+    if (prize.type === "card") {
+      const cards = DENTOME.cards.filter(function (c) { return c.city === trip.cityId && isOpen(trip, c); });
+      if (cards.length) {
+        const card = pick(cards);
+        if (trip.hand.length < B.handMax) trip.hand.push(card); else trip.draw.push(card);   // 手札がいっぱいなら、次に引くカードになる
+        return { ball: ball, type: "card", data: card };
+      }
+    }
+    if (prize.type === "treasure") {
+      const own = trip.treasures.map(function (t) { return t.data; });
+      const pool = DENTOME.treasures.filter(function (d) { return d.city === trip.cityId && !own.includes(d) && isOpen(trip, d) && isUseful(trip, d); });
+      if (pool.length && trip.treasures.length < B.maxTreasures) {
+        const d = pick(pool);
+        take(trip, { type: "treasure", data: d });
+        return { ball: ball, type: "treasure", data: d };
+      }
+      // お宝がいっぱいのときは、かわりにコイン（運が悪くても、少しはもらえる）
+      trip.extraCoins += B.fukuFullCoins;
+      return { ball: ball, type: "coin", coins: B.fukuFullCoins, full: true };
+    }
+    if (prize.type === "bonusStage") {
+      trip.invitation = prize.stage;
+      return { ball: ball, type: "invitation", stage: prize.stage };
+    }
+    const n = prize.type === "coin" ? prize.min + Math.floor(Math.random() * (prize.max - prize.min + 1)) : B.fukuFullCoins;
+    trip.extraCoins += n;     // 旅のあとに、ほかのコインといっしょにもらえる
+    return { ball: ball, type: "coin", coins: n };
   }
 
   // コインで品を入れかえる。使うたびに高くなる
@@ -403,6 +454,7 @@ DENTOME.engine = (function () {
   }
 
   return {
+    pickWeighted: pickWeighted, fukubikiSpins: fukubikiSpins, spinFukubiki: spinFukubiki,
     createTrip: createTrip, nextQuestion: nextQuestion, answer: answer, preview: preview,
     coins: coins, isMini: isMini, createMini: createMini, finishMini: finishMini,
     canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, isExam: isExam,

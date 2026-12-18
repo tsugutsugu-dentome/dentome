@@ -313,6 +313,68 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
 .good.taken { box-shadow: 0 0 0 4px var(--gold-light), 0 0 28px var(--gold-light); }
 .goods:has(.taken) .good:not(.taken) { opacity: 0.35; }
 
+/* ---- 運の要素（共通）---- */
+/* 仮の絵。assets/ に絵を置くと .drawn がついて、CSSで描いた形のかわりに絵が出る */
+.art { position: relative; display: inline-block; flex: none; }
+.art img { display: none; width: 100%; height: 100%; object-fit: contain; }
+.art.drawn img { display: block; }
+.art.drawn { background: none !important; box-shadow: none !important; clip-path: none !important; border-radius: 0 !important; }
+.art.drawn::before, .art.drawn::after { display: none !important; }
+
+/* 運で出たものを見せる札（豆知識つき）*/
+/* 金粉（#fx）より上に出して、豆知識が読みにくくならないようにする */
+.luck { position: absolute; inset: 0; z-index: 8; display: flex; padding: 16px; overflow-y: auto; background: rgba(5, 10, 22, 0.78); animation: fade 0.15s; }
+.luck-card {
+  width: 100%; margin: auto; padding: 12px 16px 8px; border-radius: 16px;
+  background: var(--paper) url("../assets/washi.jpg") center / cover; color: var(--ink);
+  box-shadow: 0 0 0 3px var(--gold), 0 10px 30px rgba(0, 0, 0, 0.6);
+  animation: slam 0.22s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.luck.gold .luck-card { box-shadow: 0 0 0 4px var(--gold-light), 0 0 46px rgba(255, 217, 122, 0.9); }
+.luck-card h2 { font-family: var(--mincho); font-size: 24px; line-height: 1.7; text-align: center; color: #8a2a20; }
+.luck-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 6px 12px; padding: 8px 0; }
+.luck-row + .luck-row { border-top: 2px dashed #c8b48c; }
+.luck-row small { display: block; font-size: 13px; line-height: 1.8; font-weight: 700; color: #6d5a44; }
+.luck-row b { display: block; font-size: 19px; line-height: 1.7; overflow-wrap: anywhere; }
+.luck-row div p { font-size: 15px; line-height: 1.8; font-weight: 700; color: #8a2a20; word-break: auto-phrase; }
+.prize-pic { position: relative; width: 64px; height: 64px; }
+.prize-pic > img, .prize-pic > .art:first-child { display: block; width: 64px; height: 64px; }
+.prize-pic .badge { position: absolute; right: -8px; bottom: -6px; width: 28px; height: 28px; }
+.mame { grid-column: 1 / -1; padding: 6px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.62); font-size: 15px; line-height: 1.85; word-break: auto-phrase; }
+.mame > span { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 8px; background: var(--ok); color: #fff; font-size: 13px; font-weight: 700; line-height: 1.9; }
+.luck-next { margin-top: 4px; text-align: center; font-size: 14px; line-height: 2; color: #6d5a44; }
+
+/* 福引きの玉（仮の絵）*/
+.ball { width: 34px; height: 34px; border-radius: 50%; box-shadow: inset -4px -5px 8px rgba(0, 0, 0, 0.28), 0 2px 4px rgba(0, 0, 0, 0.45); }
+.ball::after { content: ""; position: absolute; left: 22%; top: 16%; width: 30%; height: 24%; border-radius: 50%; background: rgba(255, 255, 255, 0.75); }
+.ball.white { background: #f4f1ea; }
+.ball.red { background: #d0392b; }
+.ball.blue { background: #2c6bc4; }
+.ball.gold { background: radial-gradient(circle at 35% 30%, #fff6c4, #e8bc55 55%, #a5782a); box-shadow: 0 0 14px #ffd97a, inset -4px -5px 8px rgba(110, 70, 10, 0.4); }
+/* 招待状（仮の絵）：封筒に赤い封 */
+.invitation { width: 64px; height: 64px; background: linear-gradient(#fbf0cf, #ead08a) center / 60px 42px no-repeat; }
+.invitation::before { content: ""; position: absolute; left: 2px; right: 2px; top: 11px; height: 24px; background: #d9b867; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.invitation::after { content: ""; position: absolute; left: 25px; top: 25px; width: 14px; height: 14px; border-radius: 50%; background: #b8322a; box-shadow: 0 0 0 2px #ffd97a; }
+
+/* ---- 福引き ---- */
+.fukubiki { justify-content: center; background: url("../assets/noren.png") center -6px / 480px auto no-repeat, linear-gradient(#3b1a12, #1a1420 55%); padding-top: 22px; }
+.gara-box { flex: none; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+/* ガラガラ（仮の絵）：八角形の箱を正面から見たところ */
+.garagara {
+  width: min(48vw, 190px, 26vh); aspect-ratio: 1; height: auto;
+  clip-path: polygon(29% 0, 71% 0, 100% 29%, 100% 71%, 71% 100%, 29% 100%, 0 71%, 0 29%);
+  background: repeating-conic-gradient(from 22.5deg, #c0482f 0 45deg, #9c3322 45deg 90deg);
+}
+.garagara::after { content: ""; position: absolute; inset: 40%; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 4px #6b2116; }
+.garagara.turn { animation: gara 0.8s cubic-bezier(0.25, 0.1, 0.3, 1); }
+@keyframes gara { to { transform: rotate(720deg); } }
+.tray { display: flex; justify-content: center; gap: 10px; min-height: 40px; }
+.tray .out { animation: roll 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes roll { from { transform: translate(-40px, -50px) scale(0.5); opacity: 0; } }
+.spins { text-align: center; font-size: 18px; font-weight: 700; line-height: 1.9; }
+.spins b { margin: 0 4px; font-size: 30px; color: var(--gold-light); font-variant-numeric: tabular-nums; }
+.fuku-buttons { flex: none; display: grid; gap: 14px; min-height: 68px; }
+
 /* ---- 結果 ---- */
 .result { gap: 10px; padding-bottom: 0; }
 .final { text-align: center; font-size: 20px; line-height: 1.6; }
@@ -395,7 +457,7 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
 .mini.r-miss .stop { background: var(--navy-light); color: #fff; box-shadow: 0 5px 0 #0a1226; }
 
 /* ---- 設定 ---- */
-.panel { position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-end; background: rgba(5, 10, 22, 0.7); animation: fade 0.12s; }
+.panel { position: absolute; inset: 0; z-index: 9; display: flex; align-items: flex-end; background: rgba(5, 10, 22, 0.7); animation: fade 0.12s; }
 .sheet { width: 100%; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 14px; background: var(--navy); border-top: 3px solid var(--gold); border-radius: 18px 18px 0 0; }
 .sheet h2 { text-align: center; line-height: 1.8; }
 .sheet p { text-align: center; line-height: 1.9; }
@@ -479,6 +541,12 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
   .purse { margin: -16px -24px 0; padding: 10px 24px; }
   .craft h2 { font-size: 26px; } .detail .about, .detail .gift { font-size: 20px; } .detail img { width: 210px; height: 210px; }
   .mini h2 { font-size: 42px; } .mini .how { font-size: 23px; } .wheel { width: 280px; } .gauge { height: 64px; }
+  .fukubiki { background-size: 640px auto, auto; padding-top: 34px; }
+  .garagara { width: 260px; } .tray { min-height: 52px; } .tray .ball { width: 46px; height: 46px; } .spins { font-size: 23px; } .spins b { font-size: 38px; }
+  .luck { padding: 32px; } .luck-card { padding: 18px 26px 12px; } .luck-card h2 { font-size: 32px; }
+  .luck-row { grid-template-columns: 92px minmax(0, 1fr); gap: 8px 18px; } .luck-row b { font-size: 25px; } .luck-row small { font-size: 17px; } .luck-row div p, .mame { font-size: 19px; }
+  .prize-pic, .prize-pic > img, .prize-pic > .art:first-child { width: 92px; height: 92px; } .prize-pic .badge { width: 36px; height: 36px; }
+  .mame > span { font-size: 16px; } .luck-next { font-size: 18px; }
 }
 
 /* 端末で「動きを減らす」にしている人向け */
