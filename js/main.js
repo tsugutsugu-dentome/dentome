@@ -85,6 +85,7 @@
   // ---------- タイトル ----------
   async function title(flow) {
     inTrip = false;
+    setWeather(null);
     place.innerHTML = "";
     S.bgm("bgmTitle");
     show(
@@ -141,6 +142,7 @@
     await flyTo(flow, city, !cityId);
 
     const t = E.createTrip(city.id, my.owned);
+    await weatherRoulette(flow, t, city);
     for (;;) {
       await workshop(flow, t, city);
       if (!E.isCleared(t) || E.isExam(t)) break;
@@ -184,7 +186,7 @@
     S.bgm(exam ? "bgmExam" : "bgmTrip");
     show(
       '<div class="quota"><i id="quota-bar"></i><p><b id="shop-score">0</b><span>ノルマ <b>' + num(E.quota(t)) + "</b></span></p></div>" +
-      '<div class="stage"><div class="owned" id="owned">' + t.treasures.map(function (x) { return '<div class="slot">' + icon(x.data) + "</div>"; }).join("") + "</div>" +
+      '<div class="stage"><div class="owned" id="owned">' + t.treasures.map(function (x) { return slot(t, x.data); }).join("") + "</div>" +
         '<div class="score" id="score"></div></div>' +
       '<div class="timer"><div class="bar"><i id="time-bar"></i></div><b id="time-num"></b></div>' +
       '<div class="paper" id="paper"></div>' +
@@ -204,7 +206,7 @@
     for (t.number = 0; t.number < B.questionsPerWorkshop; t.number++) {
       const count = "{問|もん}" + (t.number + 1) + "/" + B.questionsPerWorkshop;
       place.innerHTML = exam ? r(name) + "<small>" + r(count) + "</small>"
-        : r(city.name) + "<small>" + r(name + "　" + count) + "</small>";
+        : r(city.name) + "<small>" + r(name + " " + count) + "</small>";
       if (E.isMini(t)) await miniGame(flow, t); else await question(flow, t);
     }
 
@@ -490,7 +492,7 @@
   // rows：[{ pic: 絵, label: 小さい見出し, name: 何が出たか, effect: 効果の説明, fact: 豆知識, kind: 見た目の種類 }]
   async function luckCard(flow, heading, rows, kind) {
     const el = document.createElement("div");
-    el.className = "luck " + (kind || "");
+    el.className = "luck" + (kind ? " luck-" + kind : "");     // 種類の名前は luck- をつけて、絵の名前とぶつからないようにする
     el.innerHTML = '<div class="luck-card">' + (heading ? "<h2>" + r(heading) + "</h2>" : "") +
       rows.map(function (x) {
         return '<div class="luck-row ' + (x.kind || "") + '"><span class="prize-pic">' + x.pic + "</span>" +
@@ -508,6 +510,60 @@
     const list = DENTOME.treasures.concat(DENTOME.cards).filter(function (d) { return d.city === cityId && d.fact; });
     return list[Math.floor(Math.random() * list.length)].fact;
   }
+
+  // ---------- 今日の天気 ----------
+  // 行き先が決まったら、天気のルーレットを1回回す。天気は旅のあいだ、上の帯のすみに出る（タップで豆知識）
+  let weatherNow = null;
+  function weatherArt(w, cls) { return art("luck-weather-" + w.id, "weather " + w.id + " " + (cls || "")); }
+
+  async function weatherRoulette(flow, t, city) {
+    const list = DENTOME.luck.weather, w = E.chooseWeather(t);
+    place.innerHTML = r(city.name) + "<small>" + r("{今日|きょう}の{天気|てんき}") + "</small>";
+    show(
+      '<h1 class="heading">' + r("{今日|きょう}の{天気|てんき}は？") + "</h1>" +
+      '<div class="sky">' + list.map(function (x) {
+        return '<div class="sky-cell" id="sky-' + x.id + '">' + weatherArt(x) + "<b>" + r(x.name) + "</b></div>";
+      }).join("") + "</div>", "fly weather-pick");
+    // だんだんゆっくりになりながら、天気を順番に光らせる。最後は今日の天気で止まる
+    const hops = 7, n = list.length, last = list.indexOf(w);
+    for (let i = 0; i < hops; i++) {
+      lightSky(list[(((last - (hops - 1 - i)) % n) + n) % n]);
+      S.play("weatherSpin");
+      if (await wait(flow, B.weatherSpinMs * 2 * (i + 1) / (hops * (hops + 1)))) break;
+    }
+    lightSky(w);
+    S.play("weatherStop");
+    FX.pop($("sky-" + w.id), 1.15);
+    FX.burst($("sky-" + w.id), 18, 6);
+    setWeather(w);
+    await wait(flow, B.weatherStopMs);
+    await luckCard(flow, "{今日|きょう}の{天気|てんき}", [weatherRow(w)], "weather");
+  }
+  function lightSky(w) {
+    document.querySelectorAll(".sky-cell").forEach(function (c) { c.classList.toggle("on", c.id === "sky-" + w.id); });
+  }
+  function weatherRow(w) { return { pic: weatherArt(w), name: w.name, effect: w.text, fact: w.fact }; }
+
+  // 上の帯の天気のボタン。旅のあいだだけ出る
+  function setWeather(w) {
+    weatherNow = w;
+    const b = $("btn-weather");
+    b.hidden = !w;
+    b.innerHTML = w ? weatherArt(w) : "";
+    b.parentNode.classList.toggle("has-weather", !!w);    // スマホでは、上の帯を少しつめて場所の名前を入れる
+    b.setAttribute("aria-label", "今日の天気" + (w ? "：" + w.name.replace(/\{([^|{}]+)\|[^|{}]+\}/g, "$1") : ""));
+  }
+  // 天気の豆知識を見せる。設定と同じ板を使うので、見ている間は制限時間が止まる
+  function openWeather() {
+    const w = weatherNow;
+    if (!w) return;
+    panel.hidden = false;
+    panel.innerHTML = '<div class="sheet weather-sheet"><h2>' + r("{今日|きょう}の{天気|てんき}：" + w.name) + "</h2>" +
+      '<div class="w-big">' + weatherArt(w) + "<p>" + r(w.text) + "</p></div>" +
+      '<p class="mame"><span>' + r("{豆知識|まめちしき}") + "</span>" + r(w.fact) + "</p>" +
+      '<button class="big main" data-do="close" type="button">' + r("{閉|と}じる") + "</button></div>";
+  }
+  $("btn-weather").addEventListener("click", function () { S.play("tap"); openWeather(); });
 
   // ---------- 福引き ----------
   // 工房をクリアしたあと、市場の前に。工房で正解した数だけ回せる
@@ -589,12 +645,18 @@
   function icon(d) { return '<img src="' + d.image + '" alt="">'; }
   function slots(t) {
     let html = "";
-    for (let i = 0; i < B.maxTreasures; i++) html += '<div class="slot">' + (t.treasures[i] ? icon(t.treasures[i].data) : "") + "</div>";
+    for (let i = 0; i < B.maxTreasures; i++) html += t.treasures[i] ? slot(t, t.treasures[i].data) : '<div class="slot"></div>';
     return html;
   }
-  function badges(item) {
+  // 持っているお宝1つ。今日の天気で強くなっているお宝には、天気の印をつける
+  function slot(t, d) {
+    const boosted = E.weatherBoost(t, d) > 1;
+    return '<div class="slot' + (boosted ? " boost" : "") + '">' + icon(d) + (boosted ? weatherArt(t.weather, "w-badge") : "") + "</div>";
+  }
+  function badges(t, item) {
     if (item.type === "card") return '<span class="tag card-tag">カード ' + r(B.cardCopies + "{枚|まい}") + "</span>";
-    return item.data.tags.map(function (g) { return '<span class="tag">' + r(DENTOME.tagNames[g]) + "</span>"; }).join("");
+    return item.data.tags.map(function (g) { return '<span class="tag">' + r(DENTOME.tagNames[g]) + "</span>"; }).join("") +
+      (E.weatherBoost(t, item.data) > 1 ? '<span class="tag weather-tag">' + r(t.weather.name + "で{効果|こうか}×" + t.weather.mult) + "</span>" : "");
   }
 
   function goods(t, offer) {
@@ -602,7 +664,7 @@
       const d = item.data, set = item.type === "treasure" && E.wouldSet(t, d);
       return '<button class="good ' + item.type + (d.city === "hidden" ? " rare" : "") + '" data-pick="' + i + '" type="button">' + icon(d) +
         "<span><b>" + r(d.name) + "</b>" +
-        '<em class="tags">' + (d.city === "hidden" ? '<span class="tag rare-tag">' + r("{隠|かく}しお{宝|たから}") + "</span>" : "") + badges(item) + "</em>" +
+        '<em class="tags">' + (d.city === "hidden" ? '<span class="tag rare-tag">' + r("{隠|かく}しお{宝|たから}") + "</span>" : "") + badges(t, item) + "</em>" +
         '<em class="effect">' + r(d.text) + "</em>" +
         '<em class="fact">' + r(d.fact) + "</em>" +
         (set ? '<em class="set">' + r(DENTOME.tagNames[set] + "そろい！ さらに ×" + B.tagSetMult) + "</em>" : "") +
@@ -647,6 +709,7 @@
   // ---------- 結果 ----------
   async function result(flow, info) {
     inTrip = false;
+    setWeather(null);
     const t = info.trip, clear = E.isCleared(t), gain = E.coins(t), record = t.score > my.best;
     my.coins += gain;
     my.trips++;

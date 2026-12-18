@@ -54,6 +54,8 @@ DENTOME.balance = {
   fukuSpinMs: 800,                    // 福引きのガラガラが回る時間
   fukuBallMs: 450,                    // 玉が転がり出る時間（回る時間とあわせて luckMs 以内にする）
   fukuFullCoins: 10,                  // お宝がいっぱいで、青い玉のお宝が持てないときにかわりにもらうコイン
+  weatherSpinMs: 900,                 // 天気のルーレットが回る時間
+  weatherStopMs: 300,                 // 天気が決まってから、札を出すまでの時間（回る時間とあわせて luckMs 以内にする）
 
   // --- ほめ言葉（1問の点がこの数をこえたら、大きく出る）---
   praise: [

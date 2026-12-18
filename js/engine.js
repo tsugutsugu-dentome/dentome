@@ -54,6 +54,7 @@ DENTOME.engine = (function () {
       mistakes: [],           // まちがえた問題（ふりかえり用）
       retried: {},            // もう一度出した問題
       invitation: null,       // 福引きの金の玉でもらった招待状（行けるボーナスステージ）。1回の旅で1枚まで
+      weather: null,          // 今日の天気（data/luck.js の weather の1つ）。旅の始まりに決まる
       exam: pick(DENTOME.exams),
       current: null
     };
@@ -258,6 +259,22 @@ DENTOME.engine = (function () {
     return 1;
   }
 
+  // ---------- 今日の天気 ----------
+  // 旅の始まりに1回だけ選ぶ。天気の tag を持つお宝の効果が mult 倍になる
+  function chooseWeather(trip) {
+    trip.weather = pickWeighted(DENTOME.luck.weather);
+    return trip.weather;
+  }
+  // 数字で強くできない効果（市場の品がふえる・まちがいから守る など）は、天気では変わらない
+  const NOT_BOOSTED = ["marketChoicesAdd", "missGuardPerStage", "missShieldPerRun", "keepMultOnMiss"];
+  // 天気で、このお宝（d はお宝のデータ）の効果が何倍になるか。関係なければ 1
+  function weatherBoost(trip, d) {
+    const w = trip.weather;
+    return w && d.tags.includes(w.tag) && !NOT_BOOSTED.includes(d.effect.type) ? w.mult : 1;
+  }
+  // 「効果を k 倍」は、お宝が増やす分を k 倍にすること（×2 を 1.5 倍すると ×2.5）
+  function boostMult(by, k) { return k === 1 || by === 1 ? by : 1 + (by - 1) * k; }
+
   // そろっているタグ（いちばん多いもの1つ）。なければ null
   function tagSet(trip) {
     const tags = Array.from(new Set(trip.treasures.flatMap(function (t) { return t.data.tags; })));
@@ -270,7 +287,7 @@ DENTOME.engine = (function () {
   function basePoint(trip) {
     return B.basePoint[trip.workshop] + trip.current.baseAdd + trip.treasures.reduce(function (sum, t) {
       const e = t.data.effect;
-      return sum + t.bonus + (e.type === "basePerStage" ? e.add * trip.workshop * triggerCount(trip, t) : 0);
+      return sum + t.bonus + (e.type === "basePerStage" ? e.add * weatherBoost(trip, t.data) * trip.workshop * triggerCount(trip, t) : 0);
     }, 0);
   }
   // 最初の倍率：1 ＋ コレクションの力 ＋ 連続正解
@@ -290,7 +307,7 @@ DENTOME.engine = (function () {
     if (trip.combo > 1) steps.push({ kind: "combo", combo: trip.combo, op: "×", by: mult, mult: mult });
 
     trip.treasures.forEach(function (t, index) {
-      const by = treasureAdd(trip, t);
+      const by = treasureAdd(trip, t) * weatherBoost(trip, t.data);
       for (let i = 0; by > 0 && i < triggerCount(trip, t); i++) {
         mult += by;
         steps.push({ kind: "treasure", index: index, op: "+", by: by, mult: mult });
@@ -298,7 +315,7 @@ DENTOME.engine = (function () {
     });
     trip.treasures.forEach(function (t, index) {
       for (let i = 0; i < triggerCount(trip, t); i++) {
-        const by = treasureMult(trip, t, seconds);
+        const by = boostMult(treasureMult(trip, t, seconds), weatherBoost(trip, t.data));
         if (by === 1) continue;
         mult *= by;
         steps.push({ kind: "treasure", index: index, op: "×", by: by, mult: mult });
@@ -330,7 +347,7 @@ DENTOME.engine = (function () {
         const e = t.data.effect;
         if (e.type !== "streakBasePermanent" || ++t.streak < e.streak) return;
         t.streak = 0;
-        const add = e.add * triggerCount(trip, t);
+        const add = e.add * triggerCount(trip, t) * weatherBoost(trip, t.data);
         t.bonus += add;
         res.grow = { index: index, add: add };
       });
@@ -455,6 +472,7 @@ DENTOME.engine = (function () {
 
   return {
     pickWeighted: pickWeighted, fukubikiSpins: fukubikiSpins, spinFukubiki: spinFukubiki,
+    chooseWeather: chooseWeather, weatherBoost: weatherBoost,
     createTrip: createTrip, nextQuestion: nextQuestion, answer: answer, preview: preview,
     coins: coins, isMini: isMini, createMini: createMini, finishMini: finishMini,
     canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, isExam: isExam,
