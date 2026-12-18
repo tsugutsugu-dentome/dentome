@@ -2,7 +2,8 @@
 //
 // name=名前  text=効果の説明  fact=工芸の特徴（効果のもとになった事実）  tags=素材や技法
 // effect=効果の中身。数字を変えると強さが変わる（text の数字も一緒に直すこと）
-// image=絵のファイル  hidden=めったに市場に並ばない隠しお宝
+// image=絵のファイル  rarity: "maboroshi"=幻のお宝（特別な光り方で見せる）
+// city: "namie" のお宝は、ボーナスステージ（浪江町）でだけもらえる。市場には並ばない（もとは chat_data_v2/treasures.js）
 // draft: true は、Claude Code が作った仮のお宝（内容は出典で確認したが、チームの確認はまだ）
 window.DENTOME = window.DENTOME || {};
 DENTOME.treasures = [
@@ -164,14 +165,14 @@ DENTOME.treasures = [
   },
   {
     id: "t-obori-nijuyaki",
-    city: "hidden",
+    city: "namie",
     craft: "obori-soma",
     tags: ["土"],
-    name: "{大堀相馬焼|おおぼりそうまやき}の{二重焼|にじゅうやき}",
-    text: "{旅|たび}のあいだに1{回|かい}だけ、まちがえても0{点|てん}にならず、コンボも{切|き}れない。",
-    fact: "{二重焼|にじゅうやき}は、{大|おお}きさのちがう{器|うつわ}を{二|ふた}つ{重|かさ}ねて{焼|や}いた{湯|ゆ}のみ。お{茶|ちゃ}が{冷|さ}めにくく、{熱|あつ}くても{持|も}ちやすい{作|つく}りです。",
-    effect: { type: "missShieldPerRun", count: 1 },
-    hidden: true,
+    rarity: "maboroshi",
+    name: "{大堀相馬焼|おおぼりそうまやき}の{二重焼|にじゅうやき}（{幻|まぼろし}）",
+    text: "まちがえても{倍率|ばいりつ}が{冷|さ}めない（{何|なん}{回|かい}でも）。さらに、{親方|おやかた}の{試験|しけん}のきびしいルールを1つ{消|け}す。",
+    fact: "{二重焼|にじゅうやき}は、{大|おお}きさのちがう{器|うつわ}を{二|ふた}つ{重|かさ}ねて{焼|や}いた{湯|ゆ}のみ。お{茶|ちゃ}が{冷|さ}めにくく、{熱|あつ}いお{茶|ちゃ}を{入|い}れても{持|も}ちやすい{作|つく}りです。",
+    effect: { type: "keepMultOnMiss", cancelBossRules: 1 },
     source: "https://kougeihin.jp/craft/0401/",
     image: "assets/treasure-obori-nijuyaki.png"
   },
@@ -226,6 +227,30 @@ DENTOME.treasures = [
     source: "https://www.maff.go.jp/j/keikaku/syokubunka/traditional-foods/menu/kosyu_torimotuni.html",
     draft: true,
     image: "assets/treasure-torimotsu.png"
+  },
+  {
+    id: "t-obori-aohibi",
+    city: "namie",
+    craft: "obori-soma",
+    tags: ["土"],
+    name: "{大堀相馬焼|おおぼりそうまやき}の{青|あお}ひび",
+    text: "{正解|せいかい}するたびに、{倍率|ばいりつ}が+0.1〜+0.3のどれかだけ{広|ひろ}がっていく（{旅|たび}の{終|お}わりまで）。{広|ひろ}がり{方|かた}は{運|うん}しだい。",
+    fact: "{青|あお}ひびは、{器|うつわ}の{表面|ひょうめん}に{細|こま}かいひびが{模様|もよう}のように{広|ひろ}がる、{大堀相馬焼|おおぼりそうまやき}の{特|とく}ちょうです。",
+    effect: { type: "randomMultGrowPerCorrect", min: 0.1, max: 0.3 },
+    source: "https://kougeihin.jp/craft/0401/",
+    image: "assets/treasure-obori-aohibi.png"
+  },
+  {
+    id: "t-obori-hashirigoma",
+    city: "namie",
+    craft: "obori-soma",
+    tags: ["土"],
+    name: "{大堀相馬焼|おおぼりそうまやき}の{走り駒|はしりごま}",
+    text: "5{秒|びょう}{以内|いない}に{正解|せいかい}すると、{速|はや}さボーナスが2{倍|ばい}。",
+    fact: "{走り駒|はしりごま}は、{走|はし}る{馬|うま}の{絵柄|えがら}。この{産地|さんち}にしかない{模様|もよう}です。",
+    effect: { type: "speedBonusMult", seconds: 5, mult: 2 },
+    source: "https://kougeihin.jp/craft/0401/",
+    image: "assets/treasure-obori-hashirigoma.png"
   }
 ];
 

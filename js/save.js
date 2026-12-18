@@ -8,6 +8,8 @@ DENTOME.save = (function () {
     best: 0,         // 最高スコア
     passed: 0,       // 親方の試験に合格した回数
     trips: 0,        // 終えた旅の数
+    namieVisited: false,  // ボーナスステージ（浪江町）に行ったことがあるか
+    namieSeen: [],   // 浪江町で出た問題の id（まだ見ていない問題を先に出すため）
     ruby: true, sound: true, volume: 0.7
   };
 
