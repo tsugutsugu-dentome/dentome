@@ -99,6 +99,7 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
 .logo { font-family: var(--mincho); font-weight: 700; font-size: 68px; line-height: 1.2; color: #ffdf8e; text-shadow: 0 3px 0 #7a5317, 0 0 26px rgba(10, 20, 48, 0.9); }
 .logo-yomi { font-size: 16px; text-shadow: 0 1px 6px #0a1430; }
 .title-sub { margin-top: 20px; font-size: 20px; line-height: 2; text-shadow: 0 1px 6px #0a1430, 0 0 14px #0a1430; }
+.test-mode { margin-top: 10px; padding: 0 12px; border-radius: 8px; background: var(--ng); font-size: 15px; font-weight: 700; line-height: 1.9; }  /* ?test のときだけ出る */
 .title-go { margin-top: 56px; padding: 6px 28px; border-radius: 30px; background: rgba(10, 20, 48, 0.78); box-shadow: inset 0 0 0 2px var(--gold); font-size: 22px; line-height: 1.9; font-weight: 700; animation: breathe 1.4s ease-in-out infinite alternate; }
 @keyframes breathe { to { box-shadow: inset 0 0 0 2px var(--gold-light), 0 0 26px rgba(255, 217, 122, 0.8); transform: scale(1.04); } }
 
