@@ -526,6 +526,34 @@ DENTOME.engine = (function () {
     trip.treasures.splice(index, 1, { data: d, stack: 0, bonus: 0, streak: 0, used: 0, grow: 0 });
   }
 
+  // ---------- 原石わり（甲府の旅だけ）----------
+  // 甲府の工房で問題に全部正解したとき（ミニゲームは数えない）、または親方の試験に合格したときに、原石を1つもらえる。
+  // どちらも、ノルマを達成したときだけ（旅が続かないと、石の効果が使えないため）
+  function stoneEarned(trip) {
+    if (trip.cityId !== "kofu" || !isCleared(trip)) return false;
+    return isExam(trip) || (trip.workshopAsked > 0 && isPerfect(trip));
+  }
+  // 原石を割る。中の石を weight の比で選び、ものを渡す
+  // 返すもの：{ stone: 石, type: "base" | "mult" | "treasure" | "coin", add, data, coins, full, afterExam }
+  function breakStone(trip) {
+    const s = pickWeighted(DENTOME.luck.stones), rw = s.reward;
+    // 親方の試験のあとは、もう旅が終わる。効果のかわりにコイン（めずらしい石ほど多い）
+    if (isExam(trip)) {
+      const c = B.stoneExamCoins[Math.min(s.rarity, B.stoneExamCoins.length) - 1];
+      trip.extraCoins += c;
+      return { stone: s, type: "coin", coins: c, afterExam: true };
+    }
+    if (rw.type === "baseAddRun") { trip.runBase += rw.add; return { stone: s, type: "base", add: rw.add }; }
+    if (rw.type === "multAddRun") { trip.runMult += rw.add; return { stone: s, type: "mult", add: rw.add }; }
+    // treasure：甲府のお宝を1つ。持てない・もらえるものがないときは、かわりにコイン
+    const own = trip.treasures.map(function (t) { return t.data; });
+    const pool = DENTOME.treasures.filter(function (d) { return d.city === trip.cityId && !own.includes(d) && isOpen(trip, d) && isUseful(trip, d); });
+    const d = pool.length ? pick(pool) : null;
+    if (d && giveTreasure(trip, d)) return { stone: s, type: "treasure", data: d };
+    trip.extraCoins += B.fukuFullCoins;
+    return { stone: s, type: "coin", coins: B.fukuFullCoins, full: true };
+  }
+
   // コインで品を入れかえる。使うたびに高くなる
   function rerollCost(trip) { return B.rerollCost + B.rerollStep * trip.rerolls; }
   function reroll(trip, seen) { trip.rerolls++; return marketOffer(trip, seen); }
@@ -549,6 +577,7 @@ DENTOME.engine = (function () {
   return {
     shuffle: shuffle, pickWeighted: pickWeighted, fukubikiSpins: fukubikiSpins, spinFukubiki: spinFukubiki,
     chooseWeather: chooseWeather, weatherBoost: weatherBoost,
+    stoneEarned: stoneEarned, breakStone: breakStone,
     bossCanceled: bossCanceled, namieQuestions: namieQuestions, fireKiln: fireKiln, maboroshi: maboroshi, swapTreasure: swapTreasure,
     createTrip: createTrip, nextQuestion: nextQuestion, answer: answer, preview: preview,
     coins: coins, isMini: isMini, createMini: createMini, finishMini: finishMini,

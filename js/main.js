@@ -150,6 +150,7 @@
     await weatherRoulette(flow, t, city);
     for (;;) {
       await workshop(flow, t, city);
+      if (E.stoneEarned(t)) await stoneBreak(flow, t, city);             // 甲府の旅だけ：全問正解・試験合格で原石
       if (!E.isCleared(t) || E.isExam(t)) break;
       await fukubiki(flow, t);
       await market(flow, t);
@@ -656,6 +657,48 @@
       effect: x.full ? "お{宝|たから}がいっぱいなので、かわりにコイン。{旅|たび}のあとにもらえるよ" : "{旅|たび}のあとに、ほかのコインといっしょにもらえるよ",
       label: b.name, name: "コイン" + x.coins + "{枚|まい}"
     };
+  }
+
+  // ---------- 原石わり（甲府の旅だけ）----------
+  // 原石をタップすると割れて、中の石が運で決まる。めずらしい石ほど派手に光る
+  const RARITY = ["", "ふつうの{石|いし}", "めずらしい{石|いし}", "とてもめずらしい{石|いし}"];
+  function gemArt(s) { return art("luck-gem-" + s.id, "gem " + s.id); }
+
+  async function stoneBreak(flow, t, city) {
+    const exam = E.isExam(t);
+    place.innerHTML = r(city.name) + "<small>" + r("{原石|げんせき}わり") + "</small>";
+    show(
+      '<h1 class="heading">' + r("{原石|げんせき}をもらった！") + "<small>" +
+        r(exam ? "{親方|おやかた}の{試験|しけん}に{合格|ごうかく}したごほうび" : "{問題|もんだい}に{全部|ぜんぶ}{正解|せいかい}したごほうび") + "</small></h1>" +
+      '<button class="stone-box" id="stone-box" data-pick="crack" type="button" aria-label="原石を割る">' +
+        art("luck-stone", "stone") + '<span class="gem-slot" id="gem-slot"></span></button>' +
+      '<p class="stone-tap" id="stone-tap">' + r("タップして{割|わ}ろう") + "</p>", "stone-screen");
+    await waitPick(flow);
+    const res = E.breakStone(t), s = res.stone, box = $("stone-box");
+    // ひびが入る → 割れて石が出る（タップで早送り。ぜんぶで B.luckMs 以内）
+    $("stone-tap").innerHTML = "";
+    box.removeAttribute("data-pick");      // 1回割ったら、もう押せない
+    box.classList.add("crack");
+    FX.shake(box, 6);
+    S.play("tap");
+    const skipped = await wait(flow, B.stoneCrackMs);
+    box.classList.add("open", "r" + s.rarity);
+    $("gem-slot").innerHTML = gemArt(s);
+    S.play("stone" + Math.min(3, s.rarity));
+    FX.burst($("gem-slot"), 10 + s.rarity * 10, 4 + s.rarity * 2);
+    if (s.rarity >= 2) FX.ring($("gem-slot"), 70 + s.rarity * 20);
+    if (s.rarity >= 3) { FX.flash(); FX.goldRain(70, 20); }
+    $("stone-tap").innerHTML = r(s.name + "！");
+    if (!skipped) await wait(flow, B.stoneShowMs);
+    await luckCard(flow, "{原石|げんせき}の{中|なか}から…", stoneRows(res), s.rarity >= 3 ? "gold" : "");
+  }
+  function stoneRows(x) {
+    const s = x.stone;
+    const effect = x.afterExam ? "{試験|しけん}のあとなので、{効果|こうか}のかわりにコイン" + x.coins + "{枚|まい}（{旅|たび}のあとにもらえる）"
+      : x.full ? "お{宝|たから}がいっぱいなので、かわりにコイン" + x.coins + "{枚|まい}（{旅|たび}のあとにもらえる）" : s.text;
+    const rows = [{ pic: gemArt(s), label: RARITY[s.rarity] || "", name: s.name, effect: effect, fact: s.fact, kind: "r" + s.rarity }];
+    if (x.type === "treasure") rows.push({ pic: icon(x.data), label: "{甲府|こうふ}のお{宝|たから}", name: x.data.name, effect: x.data.text, fact: x.data.fact });
+    return rows;
   }
 
   // ---------- ボーナスステージ（浪江町・大堀相馬焼）----------
