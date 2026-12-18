@@ -2,7 +2,7 @@
 window.DENTOME = window.DENTOME || {};
 DENTOME.engine = (function () {
   const B = DENTOME.balance;
-  const LAST = B.quota.length - 1;      // 最後は親方の試験
+  const LAST = B.ranks[0].quota.length - 1;      // 最後は親方の試験
 
   function shuffle(list) {
     const a = list.slice();
@@ -25,13 +25,17 @@ DENTOME.engine = (function () {
   }
 
   // ---------- 旅の始まり ----------
-  // owned は、集めた工芸品の id の一覧（コレクション）
-  function createTrip(cityId, owned) {
+  // owned は、集めた工芸品の id の一覧（コレクション）。rankIndex は段位（0=見習い 1=職人 2=名人）
+  function createTrip(cityId, owned, rankIndex) {
     const gifts = ownedGifts(owned || []);
+    const rank = B.ranks[rankIndex || 0];
+    const on = function (name) { return rank.systems.includes(name); };
     const trip = {
       cityId: cityId,
+      rankIndex: rankIndex || 0,
+      rank: rank,             // 段位。ノルマ・問題の難しさ・使えるしくみが決まる
       gifts: gifts,           // 集めた工芸品の力
-      miniAt: shuffle([0, 1, 2]).slice(0, B.miniPerTrip),   // ミニゲームが出る工房
+      miniAt: on("mini") ? shuffle([0, 1, 2]).slice(0, B.miniPerTrip) : [],   // ミニゲームが出る工房
       miniMult: 1,            // ミニゲームでついた、今の工房だけの倍率
       extraCoins: 0,          // カードでふえたコイン
       rerolls: 0,             // この旅で、市場の品を入れかえた回数
@@ -58,14 +62,26 @@ DENTOME.engine = (function () {
       bonusDone: false,       // この旅で、もうボーナスステージ（浪江町）に寄ったか
       runMult: 0,             // この旅のあいだ、倍率に足す数（窯出しの「きれい」・原石など）
       runBase: 0,             // この旅のあいだ、基本点に足す数（原石など）
-      exam: pick(DENTOME.exams),
+      exam: on("examRules") ? pick(DENTOME.exams) : null,   // 親方の試験の特別ルール（名人だけ）
       current: null
     };
-    trip.draw = shuffle(B.startDeck.concat(gifts.map(function (g) { return g.startCard; }).filter(Boolean)).map(function (id) {
+    // 手札カードが使えない段位では、山札を持たない
+    trip.draw = !on("cards") ? [] : shuffle(B.startDeck.concat(gifts.map(function (g) { return g.startCard; }).filter(Boolean)).map(function (id) {
       return DENTOME.cards.find(function (c) { return c.id === id; });
     }));
     drawCards(trip, B.handMax);
     return trip;
+  }
+
+  // この旅（の段位）で、そのしくみが使えるか。cards・fukubiki・reroll・weather・stone・mini・examRules
+  function has(trip, name) { return trip.rank.systems.includes(name); }
+
+  // ---------- 段位 ----------
+  // 選べる段位の数。段位ごとの合格回数（passes）が B.rankUpPasses に届くと、次の段位が開く
+  function openRanks(passes) {
+    let n = 1;
+    while (n < B.ranks.length && (passes[n - 1] || 0) >= B.rankUpPasses[n - 1]) n++;
+    return n;
   }
 
   // ---------- コレクション ----------
@@ -83,8 +99,8 @@ DENTOME.engine = (function () {
   function coins(trip) {
     const passed = isExam(trip) && isCleared(trip);
     const cleared = trip.workshop + (isCleared(trip) ? 1 : 0);
-    return B.coinBase + B.coinPerWorkshop * cleared + (passed ? B.coinPass : 0) +
-      Math.round(Math.sqrt(trip.score) * B.coinScoreRate) + trip.extraCoins;
+    return Math.round(trip.rank.coinRate * (B.coinBase + B.coinPerWorkshop * cleared + (passed ? B.coinPass : 0) +
+      Math.round(Math.sqrt(trip.score) * B.coinScoreRate) + trip.extraCoins));
   }
 
   // ---------- ミニゲーム ----------
@@ -109,9 +125,9 @@ DENTOME.engine = (function () {
   function bossCanceled(trip) {
     return trip.treasures.some(function (t) { return (t.data.effect.cancelBossRules || 0) > 0; });
   }
-  function bossRule(trip) { return bossCanceled(trip) ? {} : trip.exam.rule; }
+  function bossRule(trip) { return !trip.exam || bossCanceled(trip) ? {} : trip.exam.rule; }
   function examRule(trip) { return isExam(trip) ? bossRule(trip) : {}; }
-  function quota(trip) { return B.quota[trip.workshop]; }
+  function quota(trip) { return trip.rank.quota[trip.workshop]; }
   function isCleared(trip) { return trip.workshopScore >= quota(trip); }
 
   function goNextWorkshop(trip) {
@@ -142,7 +158,7 @@ DENTOME.engine = (function () {
       trip.retried[retry.id] = true;
     } else {
       // 工房の番号に合う難しさの問題を選ぶ。足りなければ近い難しさから選ぶ
-      const level = Math.min(3, trip.workshop + 1);
+      const level = trip.rank.levels[trip.workshop];
       q = shuffle(DENTOME.questions.filter(function (x) {
         return x.city === trip.cityId && !trip.usedIds[x.id];
       })).sort(function (a, b) {
@@ -158,7 +174,7 @@ DENTOME.engine = (function () {
       question: q,
       retry: !!retry,
       choices: shuffle(q.choices.map(function (text, i) { return { text: text, right: i === 0, removed: false }; })),
-      limit: (B.timeLimit[trip.workshop] + extra) * (examRule(trip).timeRatio || 1),
+      limit: (trip.rank.timeLimit[trip.workshop] + extra) * (examRule(trip).timeRatio || 1),
       baseAdd: 0, mult: 1, repeat: 0, penalty: 1,   // この問題で使ったカードの効果
       cards: []
     };
@@ -415,19 +431,20 @@ DENTOME.engine = (function () {
     const more = trip.treasures.reduce(function (n, t) {
       return n + (t.data.effect.type === "marketChoicesAdd" ? t.data.effect.add : 0);
     }, 0);
-    const list = normal.slice(0, B.marketChoices - B.marketCards + more);
+    const cardSlots = has(trip, "cards") ? B.marketCards : 0;           // 手札カードが使えない段位では、お宝だけを並べる
+    const list = normal.slice(0, B.marketChoices - cardSlots + more);
     const noCards = trip.workshop === LAST - 1 && bossRule(trip).noCards;   // 次の試験でカードが使えないなら、お宝だけ
     const cards = noCards ? [] : newFirst(DENTOME.cards.filter(function (c) {
       return isOpen(trip, c) && (c.effect.type !== "retriggerTreasures" || trip.treasures.length > 0);
-    })).slice(0, B.marketCards);
-    if (noCards) list.push.apply(list, normal.filter(function (d) { return !list.includes(d); }).slice(0, B.marketCards));
+    })).slice(0, cardSlots);
+    if (noCards) list.push.apply(list, normal.filter(function (d) { return !list.includes(d); }).slice(0, cardSlots));
     return list.map(function (d) { return { type: "treasure", data: d }; })
       .concat(cards.map(function (d) { return { type: "card", data: d }; }));
   }
 
   // ---------- 福引き ----------
   // 工房をクリアしたあと、市場の前に回す。正解した数だけ回せる（運が回るのは、正解したあとだけ）
-  function fukubikiSpins(trip) { return trip.workshopCorrect * DENTOME.luck.fukubiki.spinsPerCorrect; }
+  function fukubikiSpins(trip) { return has(trip, "fukubiki") ? trip.workshopCorrect * DENTOME.luck.fukubiki.spinsPerCorrect : 0; }
 
   // 1回まわして、出た玉のものを渡す。
   // 返すもの：{ ball: 出た玉, type: "coin" | "card" | "treasure" | "invitation", coins, data, full }
@@ -438,7 +455,7 @@ DENTOME.engine = (function () {
     const balls = DENTOME.luck.fukubiki.balls.filter(function (b) { return b.prize.type !== "bonusStage" || !trip.invitation; })
       .map(function (b) { return b.prize.type === "bonusStage" && more ? Object.assign({}, b, { weight: b.weight + more }) : b; });
     const ball = pickWeighted(balls), prize = ball.prize;
-    if (prize.type === "card") {
+    if (prize.type === "card" && has(trip, "cards")) {
       const cards = DENTOME.cards.filter(function (c) { return c.city === trip.cityId && isOpen(trip, c); });
       if (cards.length) {
         const card = pick(cards);
@@ -530,7 +547,7 @@ DENTOME.engine = (function () {
   // 甲府の工房で問題に全部正解したとき（ミニゲームは数えない）、または親方の試験に合格したときに、原石を1つもらえる。
   // どちらも、ノルマを達成したときだけ（旅が続かないと、石の効果が使えないため）
   function stoneEarned(trip) {
-    if (trip.cityId !== "kofu" || !isCleared(trip)) return false;
+    if (trip.cityId !== "kofu" || !has(trip, "stone") || !isCleared(trip)) return false;
     return isExam(trip) || (trip.workshopAsked > 0 && isPerfect(trip));
   }
   // 原石を割る。中の石を weight の比で選び、ものを渡す
@@ -575,7 +592,7 @@ DENTOME.engine = (function () {
   }
 
   return {
-    shuffle: shuffle, pickWeighted: pickWeighted, fukubikiSpins: fukubikiSpins, spinFukubiki: spinFukubiki,
+    has: has, openRanks: openRanks, shuffle: shuffle, pickWeighted: pickWeighted, fukubikiSpins: fukubikiSpins, spinFukubiki: spinFukubiki,
     chooseWeather: chooseWeather, weatherBoost: weatherBoost,
     stoneEarned: stoneEarned, breakStone: breakStone,
     bossCanceled: bossCanceled, namieQuestions: namieQuestions, fireKiln: fireKiln, maboroshi: maboroshi, swapTreasure: swapTreasure,
