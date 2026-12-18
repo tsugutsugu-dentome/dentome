@@ -104,6 +104,7 @@
   }
 
   // ---------- タイトル ----------
+  let resetShown = false;     // ?reset で記録を消したお知らせは、最初のタイトルで1回だけ出す
   async function title(flow) {
     inTrip = false;
     setWeather(null);
@@ -117,8 +118,10 @@
         '<span class="logo">伝toMe</span><span class="logo-yomi">でんとーみー</span>' +
         '<span class="title-sub">' + r("{工芸|こうげい}をめぐる{旅|たび}") + "</span>" +
         (TEST ? '<span class="test-mode">' + r("テスト{中|ちゅう}：{福引|ふくび}きで{金|きん}の{玉|たま}が{必|かなら}ず{出|で}る") + "</span>" : "") +
+        (SAVE.wasReset && !resetShown ? '<span class="test-mode">' + r("{記録|きろく}をぜんぶ{消|け}しました") + "</span>" : "") +
         '<span class="title-go">タップしてスタート</span>' +
       "</button>", "title");
+    resetShown = true;
     await waitPick(flow);
     S.play("start");
     run(choose);

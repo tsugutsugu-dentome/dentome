@@ -17,6 +17,22 @@ DENTOME.save = (function () {
     ruby: true, sound: true, volume: 0.7
   };
 
+  // 調整用：URL の最後に ?reset をつけて開くと、確認のあと記録をぜんぶ消して、はじめの状態にもどす。
+  // 消したら URL から reset を取りのぞく（再読み込みのたびに消えないように）。?test&reset のように、ほかの指定と組み合わせてもよい
+  let wasReset = false;
+  try {
+    const params = new URLSearchParams(location.search);
+    if (params.has("reset")) {
+      if (window.confirm("記録をぜんぶ消して、はじめの状態にもどしますか？\n（コイン・コレクション・段位・最高記録・設定が消えます）")) {
+        localStorage.removeItem(KEY);
+        wasReset = true;
+      }
+      params.delete("reset");
+      const rest = params.toString().replace(/=(&|$)/g, "$1");     // ?test= を ?test にもどす
+      history.replaceState(null, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+    }
+  } catch (e) { /* URL や保存が使えなくても遊べるようにする */ }
+
   // 前の記録を読む。こわれていたり、保存が使えない設定だったりしたら、最初の状態で始める
   try {
     const old = JSON.parse(localStorage.getItem(KEY)) || {};
@@ -28,5 +44,5 @@ DENTOME.save = (function () {
   function commit() {
     try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* 保存できなくても遊べるようにする */ }
   }
-  return { data: data, commit: commit };
+  return { data: data, commit: commit, wasReset: wasReset };
 })();
