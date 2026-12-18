@@ -10,6 +10,23 @@
   // 金の玉は1回の旅で1つまでなので、2回目からはふつうの出やすさにもどる
   const TEST = /[?&]test(=|&|$)/.test(location.search);
   if (TEST) DENTOME.luck.fukubiki.balls.forEach(function (b) { if (b.prize.type === "bonusStage") b.weight = 1000000; });
+
+  // ---------- 段位 ----------
+  // 段位ができる前から遊んでいた人：今までの合格回数に合わせて段位を開く（1回だけ）
+  if (!my.rankMigrated) {
+    let left = my.passed;
+    B.rankUpPasses.forEach(function (need, i) {
+      const n = Math.min(left, need);
+      my.rankPasses[i] = Math.max(my.rankPasses[i], n);
+      left -= n;
+    });
+    if (my.best > my.rankBest[1]) my.rankBest[1] = my.best;   // 前の最高記録は、今までと同じ難しさの「職人」の記録にする
+    my.rankMigrated = true;
+    SAVE.commit();
+  }
+  // 選べる段位の数（テスト中は全部）
+  function openRanks() { return TEST ? B.ranks.length : E.openRanks(my.rankPasses); }
+  if (my.rank >= openRanks()) my.rank = 0;
   const TAP_GUARD = 250;   // 画面が変わった直後の、うっかり2度押しを無視する時間（ミリ秒）
 
   // ---------- 流れの管理 ----------
@@ -110,14 +127,30 @@
   async function choose(flow) {
     place.innerHTML = "";
     S.bgm("bgmTitle");
+    const open = openRanks(), rank = B.ranks[my.rank];
     show(
       '<h1 class="heading">' + r("{旅|たび}に{出|で}よう") + "</h1>" +
-      (my.trips ? '<p class="record">' + r("{最高|さいこう} ") + "<b>" + num(my.best) + "</b>" + r("{点|てん}") + coinTag(my.coins) + "</p>" : "") +
+      // 段位を選ぶ。まだ開いていない段位は、開く条件を出す
+      '<div class="ranks">' + B.ranks.map(function (k, i) {
+        if (i >= open) {
+          const left = B.rankUpPasses[i - 1] - (my.rankPasses[i - 1] || 0);
+          return '<div class="rank locked"><b>' + r(k.name) + "</b><small>" + r(B.ranks[i - 1].name + "で") + "</small><small>" + r("{合格|ごうかく}あと" + left + "{回|かい}") + "</small></div>";
+        }
+        return '<button class="rank' + (i === my.rank ? " on" : "") + '" data-pick="rank-' + i + '" type="button"><b>' + r(k.name) + "</b>" +
+          "<small>" + r("{最高|さいこう} " + num(my.rankBest[i] || 0)) + "</small></button>";
+      }).join("") + "</div>" +
+      '<p class="rank-about">' + r(rank.about) + "</p>" +
+      (my.trips ? '<p class="record">' + coinTag(my.coins) + "</p>" : "") +
       '<button class="big main" data-pick="random" type="button">' + r("ランダムに{旅|たび}に{出|で}る") + "</button>" +
       '<button class="big" data-pick="select" type="button">' + r("{行|い}き{先|さき}を{選|えら}ぶ") + "</button>" +
       '<button class="big" data-pick="collection" type="button">コレクション' + (canCollect() ? '<span class="new">' + r("{集|あつ}められるよ") + "</span>" : "") + "</button>", "choose");
     const b = await waitPick(flow);
     S.play("tap");
+    if (b.dataset.pick.startsWith("rank-")) {
+      my.rank = Number(b.dataset.pick.slice(5));
+      SAVE.commit();
+      return run(choose);
+    }
     run({ random: trip, select: selectCity, collection: collection }[b.dataset.pick], null);
   }
 
@@ -146,8 +179,8 @@
     place.innerHTML = "";
     await flyTo(flow, city, !cityId);
 
-    const t = E.createTrip(city.id, my.owned);
-    await weatherRoulette(flow, t, city);
+    const t = E.createTrip(city.id, my.owned, my.rank);
+    if (E.has(t, "weather")) await weatherRoulette(flow, t, city);
     for (;;) {
       await workshop(flow, t, city);
       if (E.stoneEarned(t)) await stoneBreak(flow, t, city);             // 甲府の旅だけ：全問正解・試験合格で原石
@@ -203,14 +236,15 @@
       '<div class="timer"><div class="bar"><i id="time-bar"></i></div><b id="time-num"></b></div>' +
       '<div class="paper" id="paper"></div>' +
       '<div class="choices" id="choices"></div>' +
-      '<div class="hand" id="hand"></div>', exam ? "shop exam" : "shop");
+      (E.has(t, "cards") ? '<div class="hand" id="hand"></div>' : ""), exam ? "shop exam" : "shop");
     const name = exam ? "{親方|おやかた}の{試験|しけん}" : "{工房|こうぼう}" + (t.workshop + 1);
     place.innerHTML = r(exam ? name : city.name);
     renderHand(t, false);
     if (exam) {
       S.play("examStart");
       FX.shake($("app"), 8);
-      await banner(flow, name, t.exam.name + "：" + (E.bossCanceled(t) ? "{二重焼|にじゅうやき}（{幻|まぼろし}）がルールを{消|け}した！" : t.exam.text), "master", B.examBannerMs);
+      await banner(flow, name, !t.exam ? "ノルマ " + num(E.quota(t)) + "{点|てん}"
+        : t.exam.name + "：" + (E.bossCanceled(t) ? "{二重焼|にじゅうやき}（{幻|まぼろし}）がルールを{消|け}した！" : t.exam.text), "master", B.examBannerMs);
     } else {
       await banner(flow, (t.workshop + 1) + "つ{目|め}の{工房|こうぼう}", "ノルマ " + num(E.quota(t)) + "{点|てん}");
     }
@@ -303,6 +337,7 @@
 
   // 手札。active が false の間（答えたあとなど）は使えない
   function renderHand(t, active) {
+    if (!$("hand")) return;      // 手札カードが使えない段位
     let html = "";
     for (let i = 0; i < B.handMax; i++) {
       const c = t.hand[i];
@@ -315,9 +350,9 @@
 
   function firstNote(t, cur) {
     if (cur.retry) return "もう{一度|いちど}！ {正解|せいかい}で{得点|とくてん}アップ";
-    if (t.answered === 0) return "{下|した}のカードは、タップで{使|つか}えるよ";
+    if (t.answered === 0 && E.has(t, "cards")) return "{下|した}のカードは、タップで{使|つか}えるよ";
     if (t.miniMult > 1 && t.workshopAsked === 1) return DENTOME.minigames[t.cityId].name + " ×" + t.miniMult;
-    if (E.isExam(t) && t.number === 0) return E.bossCanceled(t) ? "{特別|とくべつ}ルールなし" : t.exam.name;
+    if (E.isExam(t) && t.number === 0 && t.exam) return E.bossCanceled(t) ? "{特別|とくべつ}ルールなし" : t.exam.name;
     return t.combo >= 1 ? t.combo + "{問|もん}{連続|れんぞく}{正解中|せいかいちゅう}" : "";
   }
 
@@ -890,9 +925,9 @@
       '<div class="goods" id="goods">' + goods(t, offer) + "</div>", "market");
 
     for (;;) {
-      // 入れかえボタン。コインが足りないときは押せない
+      // 入れかえボタン。コインが足りないときは押せない（入れかえが使えない段位では出さない）
       const cost = E.rerollCost(t), can = my.coins >= cost;
-      $("reroll").innerHTML = "<" + (can ? 'button type="button" data-pick="reroll"' : "div") + ' class="reroll' + (can ? "" : " off") + '">' +
+      if (E.has(t, "reroll")) $("reroll").innerHTML = "<" + (can ? 'button type="button" data-pick="reroll"' : "div") + ' class="reroll' + (can ? "" : " off") + '">' +
         "<b><span>" + r("{品|しな}を{入|い}れかえる") + "</span>" + coinTag(cost) + "</b><small>" + r("{持|も}っているコイン " + num(my.coins)) + "</small></" + (can ? "button" : "div") + ">";
       b = await waitPick(flow);
       if (b.dataset.pick !== "reroll") break;
@@ -919,36 +954,52 @@
   async function result(flow, info) {
     inTrip = false;
     setWeather(null);
-    const t = info.trip, clear = E.isCleared(t), gain = E.coins(t), record = t.score > my.best;
+    const t = info.trip, ri = t.rankIndex, clear = E.isCleared(t), gain = E.coins(t), record = t.score > (my.rankBest[ri] || 0);
+    const before = openRanks();
     my.coins += gain;
     my.trips++;
-    if (clear) my.passed++;
-    if (record) my.best = t.score;
+    if (clear) { my.passed++; my.rankPasses[ri] = (my.rankPasses[ri] || 0) + 1; }
+    if (record) my.rankBest[ri] = t.score;
+    if (t.score > my.best) my.best = t.score;
     SAVE.commit();
+    const opened = openRanks() > before ? before : -1;     // 新しく開いた段位（なければ -1）
     place.innerHTML = r("{旅|たび}の{結果|けっか}");
     S.bgm("bgmTitle");
     S.play("result");
     show(
       '<h1 class="heading">' + r(clear ? "{親方|おやかた}に{認|みと}められた！" : E.isExam(t) ? "{親方|おやかた}の{試験|しけん}まで" : (t.workshop + 1) + "つ{目|め}の{工房|こうぼう}まで") + "</h1>" +
       '<div class="final"><b id="final">0</b>' + r("{点|てん}") + "</div>" +
-      '<p class="facts">' + r("{正解|せいかい} " + t.correctCount + "/" + t.answered + "{問|もん}　{最高|さいこう}の1{問|もん} " + num(t.best) + "{点|てん}") + "</p>" +
-      (record ? '<p class="newbest">' + r("{最高|さいこう}{記録|きろく}！") + "</p>" : "") +
+      '<p class="facts">' + r(t.rank.name + "　{正解|せいかい} " + t.correctCount + "/" + t.answered + "{問|もん}　{最高|さいこう}の1{問|もん} " + num(t.best) + "{点|てん}") + "</p>" +
+      (record ? '<p class="newbest">' + r(t.rank.name + "の{最高|さいこう}{記録|きろく}！") + "</p>" : "") +
+      (opened >= 0 ? rankUpBox(opened) : "") +
       '<p class="gaincoin" id="gaincoin"><img src="assets/coin.png" alt="">+<b id="coin-num">0</b><small>' + r("ぜんぶで " + num(my.coins) + "{枚|まい}") + "</small></p>" +
       '<div class="slots">' + slots(t) + "</div>" +
       (t.mistakes.length
         ? '<h2 class="sub">' + r("まちがえた{問題|もんだい}のふりかえり") + "</h2>" + t.mistakes.map(review).join("")
-        : '<p class="perfect">' + r("{全問|ぜんもん}{正解|せいかい}！ {職人|しょくにん}{級|きゅう}！") + "</p>") +
+        : '<p class="perfect">' + r("{全問|ぜんもん}{正解|せいかい}！ お{見事|みごと}！") + "</p>") +
       '<div class="again"><button class="big main" data-pick="again" type="button">' + r("もう1{回|かい}") + "</button>" +
       '<div class="pair"><button class="small" data-pick="collection" type="button">コレクション' + (canCollect() ? '<span class="new">' + r("{集|あつ}められるよ") + "</span>" : "") + "</button>" +
       '<button class="small" data-pick="title" type="button">タイトルへ</button></div></div>', "result");
     FX.countUp($("final"), 0, t.score, 800);
     FX.countUp($("coin-num"), 0, gain, 900);
     if (clear) { FX.flash(); FX.goldRain(90, 22); }
+    if (opened >= 0) setTimeout(function () { if (flow.alive()) S.play("collect"); }, 900);
     setTimeout(function () { if (flow.alive()) { S.play("coin"); FX.coins($("gaincoin"), Math.min(24, 6 + Math.round(gain / 5))); } }, 500);
     const b = await waitPick(flow);
     S.play("tap");
+    if (b.dataset.pick === "rankup") { my.rank = opened; SAVE.commit(); return run(trip, info.cityId); }
     if (b.dataset.pick === "again") run(trip, info.cityId);
     else run(b.dataset.pick === "collection" ? collection : title);
+  }
+
+  // 新しい段位が開いたお知らせ。新しく出てくるしくみを1行ずつ説明する
+  function rankUpBox(i) {
+    const k = B.ranks[i], prev = B.ranks[i - 1].systems;
+    return '<div class="rankup"><h2>' + r(k.name + "の{段位|だんい}がひらいた！") + "</h2>" +
+      '<p class="rankup-about">' + r(k.name + "では、こんなしくみが{加|くわ}わるよ") + "</p><ul>" +
+      k.systems.filter(function (x) { return !prev.includes(x); }).map(function (x) { return "<li>" + r(B.systemNames[x]) + "</li>"; }).join("") +
+      '</ul><button class="big main" data-pick="rankup" type="button">' + r(k.name + "で{旅|たび}に{出|で}る") + "</button>" +
+      '<p class="rankup-note">' + r("{旅|たび}に{出|で}る{前|まえ}の{画面|がめん}で、いつでも{段位|だんい}を{選|えら}べるよ") + "</p></div>";
   }
 
   function review(m) {

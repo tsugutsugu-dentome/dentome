@@ -10,6 +10,10 @@ DENTOME.save = (function () {
     trips: 0,        // 終えた旅の数
     namieVisited: false,  // ボーナスステージ（浪江町）に行ったことがあるか
     namieSeen: [],   // 浪江町で出た問題の id（まだ見ていない問題を先に出すため）
+    rank: 0,         // 選んでいる段位（0=見習い 1=職人 2=名人）
+    rankPasses: [0, 0, 0],  // 段位ごとの、親方の試験に合格した回数（次の段位が開くかどうかに使う）
+    rankBest: [0, 0, 0],    // 段位ごとの最高スコア
+    rankMigrated: false,    // 段位ができる前の記録を、段位に引きついだか
     ruby: true, sound: true, volume: 0.7
   };
 
