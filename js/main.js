@@ -119,7 +119,7 @@
   async function selectCity(flow) {
     show(
       '<h1 class="heading">' + r("{行|い}き{先|さき}を{選|えら}ぶ") + "</h1>" +
-      DENTOME.cities.map(function (c) {
+      DENTOME.cities.filter(function (c) { return !c.bonus; }).map(function (c) {
         return c.open
           ? '<button class="big" data-pick="' + c.id + '" type="button">' + r(c.name) + "<small>" + r(c.pref) + "</small></button>"
           : '<div class="big closed">' + r(c.name) + "<small>" + r("{準備中|じゅんびちゅう}") + "</small></div>";
@@ -148,6 +148,7 @@
       if (!E.isCleared(t) || E.isExam(t)) break;
       await fukubiki(flow, t);
       await market(flow, t);
+      if (t.invitation && !t.bonusDone) await bonusStage(flow, t, city);   // 招待状があれば、次の工房の前に寄り道
       E.goNextWorkshop(t);
     }
     run(result, { trip: t, cityId: cityId });
@@ -155,15 +156,13 @@
 
   async function flyTo(flow, city, spin) {
     show(
-      '<h1 class="heading" id="fly-title">' + r("どこへ{行|い}く？") + "</h1>" +
-      '<div class="map">' + DENTOME.cities.map(function (c) {
-        return '<div class="pin" id="pin-' + c.id + '" style="left:' + c.x + "%;top:" + c.y + '%"><i></i><b>' + r(c.name) + "</b></div>";
-      }).join("") + "</div>", "fly");
+      '<h1 class="heading" id="fly-title">' + r("どこへ{行|い}く？") + "</h1>" + mapHtml(), "fly");
     if (spin) {
-      // だんだんゆっくりになりながら、地名を順番に光らせる。最後は行き先で止まる
-      const hops = 8, n = DENTOME.cities.length, last = DENTOME.cities.indexOf(city);
+      // だんだんゆっくりになりながら、地名を順番に光らせる。最後は行き先で止まる（ボーナスステージの町は光らせない）
+      const towns = DENTOME.cities.filter(function (c) { return !c.bonus; });
+      const hops = 8, n = towns.length, last = towns.indexOf(city);
       for (let i = 0; i < hops; i++) {
-        const c = DENTOME.cities[(((last - (hops - 1 - i)) % n) + n) % n];
+        const c = towns[(((last - (hops - 1 - i)) % n) + n) % n];
         light(c);
         S.play("roulette");
         if (await wait(flow, B.rouletteMs * 2 * (i + 1) / (hops * (hops + 1)))) break;
@@ -176,6 +175,13 @@
     S.play("arrive");
     await wait(flow, B.arriveMs);
   }
+  // 地図。ボーナスステージの町は、行ったことがないうちは「？」
+  function mapHtml() {
+    return '<div class="map">' + DENTOME.cities.map(function (c) {
+      const secret = c.bonus && !my.namieVisited;
+      return '<div class="pin' + (c.bonus ? " bonus" : "") + (secret ? " secret" : "") + '" id="pin-' + c.id + '" style="left:' + c.x + "%;top:" + c.y + '%"><i></i><b>' + (secret ? "？" : r(c.name)) + "</b></div>";
+    }).join("") + "</div>";
+  }
   function light(city) {
     document.querySelectorAll(".pin").forEach(function (p) { p.classList.toggle("on", p.id === "pin-" + city.id); });
   }
@@ -186,7 +192,7 @@
     S.bgm(exam ? "bgmExam" : "bgmTrip");
     show(
       '<div class="quota"><i id="quota-bar"></i><p><b id="shop-score">0</b><span>ノルマ <b>' + num(E.quota(t)) + "</b></span></p></div>" +
-      '<div class="stage"><div class="owned" id="owned">' + t.treasures.map(function (x) { return slot(t, x.data); }).join("") + "</div>" +
+      '<div class="stage"><div class="owned' + (t.treasures.length > 4 ? " many" : "") + '" id="owned">' + t.treasures.map(function (x) { return slot(t, x.data); }).join("") + "</div>" +
         '<div class="score" id="score"></div></div>' +
       '<div class="timer"><div class="bar"><i id="time-bar"></i></div><b id="time-num"></b></div>' +
       '<div class="paper" id="paper"></div>' +
@@ -198,7 +204,7 @@
     if (exam) {
       S.play("examStart");
       FX.shake($("app"), 8);
-      await banner(flow, name, t.exam.name + "：" + t.exam.text, "master", B.examBannerMs);
+      await banner(flow, name, t.exam.name + "：" + (E.bossCanceled(t) ? "{二重焼|にじゅうやき}（{幻|まぼろし}）がルールを{消|け}した！" : t.exam.text), "master", B.examBannerMs);
     } else {
       await banner(flow, (t.workshop + 1) + "つ{目|め}の{工房|こうぼう}", "ノルマ " + num(E.quota(t)) + "{点|てん}");
     }
@@ -305,7 +311,7 @@
     if (cur.retry) return "もう{一度|いちど}！ {正解|せいかい}で{得点|とくてん}アップ";
     if (t.answered === 0) return "{下|した}のカードは、タップで{使|つか}えるよ";
     if (t.miniMult > 1 && t.workshopAsked === 1) return DENTOME.minigames[t.cityId].name + " ×" + t.miniMult;
-    if (E.isExam(t) && t.number === 0) return t.exam.name;
+    if (E.isExam(t) && t.number === 0) return E.bossCanceled(t) ? "{特別|とくべつ}ルールなし" : t.exam.name;
     return t.combo >= 1 ? t.combo + "{問|もん}{連続|れんぞく}{正解中|せいかいちゅう}" : "";
   }
 
@@ -366,21 +372,21 @@
       (res.correct ? '<span class="stamp" aria-hidden="true">' + (t.combo >= 9 ? "極" : t.combo >= 6 ? "匠" : t.combo >= 3 ? "良" : "正") + "</span>" : "");
 
     showHeat(t);
-    const keeper = res.saved === undefined ? null : t.treasures[res.saved].data;
+    const kept = res.saved !== undefined ? res.saved : res.kept;      // まちがいから倍率を守ったお宝
+    const keeper = kept === undefined ? null : t.treasures[kept].data;
     if (res.correct) {
       S.play("correct");
       FX.pop(buttons[cur.choices.indexOf(choice)], 1.04);
-      rained = await scoreShow(flow, t, res, before, res.grow ? t.treasures[res.grow.index].data.name + " {基本点|きほんてん}+" + num(res.grow.add) : "");
+      if (res.fast !== undefined) fire(res.fast);                  // 走り駒：速さボーナスが何倍にも
+      const fastOne = res.fast === undefined ? null : t.treasures[res.fast].data;
+      rained = await scoreShow(flow, t, res, before, res.grow ? t.treasures[res.grow.index].data.name + " {基本点|きほんてん}+" + num(res.grow.add)
+        : fastOne ? fastOne.name + " {速|はや}さボーナス×" + fastOne.effect.mult : "");
     } else {
       S.play("wrong");
       FX.shake(screen, 5);
-      if (keeper) { fire(res.saved); FX.burst($("owned").children[res.saved], 24, 7); }
-      if (res.gained) {
-        await scoreShow(flow, t, res, before, keeper.name + "が{守|まも}った！");
-      } else {
-        const note = keeper ? keeper.name + "が{倍率|ばいりつ}を{守|まも}った！" : t.nextMult < 1 ? "{次|つぎ}の{問題|もんだい}は{得点|とくてん}が{半分|はんぶん}…" : "";
-        $("score").innerHTML = '<div class="gain zero">0' + r("{点|てん}") + '</div><div class="step">' + r(note) + "</div>";
-      }
+      if (keeper) { fire(kept); FX.burst($("owned").children[kept], 24, 7); }
+      const note = keeper ? keeper.name + "が{倍率|ばいりつ}を{守|まも}った！" : t.nextMult < 1 ? "{次|つぎ}の{問題|もんだい}は{得点|とくてん}が{半分|はんぶん}…" : "";
+      $("score").innerHTML = '<div class="gain zero">0' + r("{点|てん}") + '</div><div class="step">' + r(note) + "</div>";
     }
     await wait(flow, B.explainMs + (rained ? B.goldRainMs : 0));
   }
@@ -481,6 +487,12 @@
   }
   function onArt(e) {
     const img = e.target, name = img && img.dataset && img.dataset.art;
+    if (img && img.dataset && img.dataset.ph && e.type === "error") {      // お宝の仮の絵（icon を見る）
+      iconMissing[img.dataset.id] = true;
+      const span = document.createElement("span");
+      span.className = "art icon-ph " + img.dataset.ph;
+      return img.replaceWith(span);
+    }
     if (!name) return;
     artFound[name] = e.type === "load";
     if (e.type === "load") img.parentNode.classList.add("drawn"); else img.remove();
@@ -641,8 +653,157 @@
     };
   }
 
+  // ---------- ボーナスステージ（浪江町・大堀相馬焼）----------
+  // 福引きの金の玉（招待状）をもらったら、次の工房へ行く前に寄り道する。
+  // チームが取材した工芸なので、落ち着いた雰囲気にする（得点・制限時間・手札はない。まちがえても旅は終わらない）
+  async function bonusStage(flow, t, city) {
+    const town = DENTOME.cities.find(function (c) { return c.bonus; });
+    const craft = DENTOME.crafts.find(function (c) { return c.bonus; });
+    t.bonusDone = true;
+    S.bgm("bgmTitle");
+    await flyBonus(flow, t, town);
+    my.namieVisited = true;
+    SAVE.commit();
+
+    place.innerHTML = r(town.name) + "<small>ボーナスステージ</small>";
+    await banner(flow, "ボーナスステージ", town.pref + town.name + "・" + craft.name);
+    const qs = E.namieQuestions(my.namieSeen);
+    let correct = 0;
+    for (let i = 0; i < qs.length; i++) {
+      if (await namieQuestion(flow, town, qs[i], i, qs.length)) correct++;
+    }
+    await kiln(flow, t, town, craft, correct);
+    if (correct === qs.length) await maboroshiShow(flow, t);
+
+    place.innerHTML = r(city.name);
+    await banner(flow, city.name + "にもどる", "{旅|たび}のつづき", "back");
+  }
+
+  // 浪江町へ飛ぶ（短い演出。タップで早送り）
+  async function flyBonus(flow, t, town) {
+    show('<h1 class="heading" id="fly-title">' + r("{寄|よ}り{道|みち}") + "</h1>" + mapHtml(), "fly");
+    place.innerHTML = r("{寄|よ}り{道|みち}");
+    const pin = $("pin-" + town.id);
+    light(DENTOME.cities.find(function (c) { return c.id === t.cityId; }));
+    S.play("invite");
+    if (await wait(flow, B.bonusFlyMs / 2)) return;
+    FX.fly($("pin-" + t.cityId), pin);
+    pin.classList.remove("secret");
+    pin.querySelector("b").innerHTML = r(town.name);
+    light(town);
+    $("fly-title").innerHTML = r(town.name + "へ！");
+    FX.pop($("fly-title"), 1.2);
+    FX.burst(pin, 24, 7);
+    S.play("arrive");
+    await wait(flow, B.bonusFlyMs / 2);
+  }
+
+  // 大堀相馬焼の問題を1問。制限時間はなく、解説を読んだら自分で「つぎへ」を押す。正解なら true
+  async function namieQuestion(flow, town, q, i, n) {
+    place.innerHTML = r(town.name) + "<small>" + r("{問|もん}" + (i + 1) + "/" + n) + "</small>";
+    const choices = E.shuffle(q.choices.map(function (c, k) { return { text: c, right: k === 0 }; }));
+    show(
+      '<h2 class="namie-head">' + r("{大堀相馬焼|おおぼりそうまやき}の{問題|もんだい}　" + (i + 1) + "/" + n) + "</h2>" +
+      '<div class="paper" id="paper"><p>' + r(q.q) + "</p></div>" +
+      '<div class="choices" id="choices">' + choices.map(function (c, k) {
+        return '<button class="choice" data-pick="' + k + '" type="button"><span>' + r(c.text) + "</span></button>";
+      }).join("") + "</div>" +
+      '<div class="namie-next" id="namie-next"></div>', "namie");
+    const b = await waitPick(flow), choice = choices[b.dataset.pick];
+    Array.from($("choices").children).forEach(function (el, k) {
+      el.removeAttribute("data-pick");
+      el.classList.add(choices[k].right ? "right" : choices[k] === choice ? "wrong" : "dim");
+    });
+    $("paper").className = "paper " + (choice.right ? "ok" : "ng");
+    $("paper").innerHTML = "<h3>" + r(choice.right ? "{正解|せいかい}！" : "{答|こた}えを{見|み}てみよう") + "</h3><p>" + r(q.explain) + "</p>";
+    S.play(choice.right ? "correct" : "wrong");
+    if (!my.namieSeen.includes(q.id)) { my.namieSeen.push(q.id); SAVE.commit(); }
+    $("namie-next").innerHTML = '<button class="big main" data-pick="next" type="button">' + r(i + 1 < n ? "つぎへ" : "{窯出|かまだ}しへ") + "</button>";
+    await waitPick(flow);
+    S.play("tap");
+    return choice.right;
+  }
+
+  // 窯出し。正解した数だけ器を焼いて、器ごとに青ひびの出かたが運で決まる
+  async function kiln(flow, t, town, craft, count) {
+    place.innerHTML = r(town.name) + "<small>" + r("{窯出|かまだ}し") + "</small>";
+    show(
+      '<h1 class="heading">' + r("{窯出|かまだ}し") + "<small>" + r(count ? "{正解|せいかい}した{数|かず}だけ、{器|うつわ}を{窯|かま}に{入|い}れたよ" : "{今回|こんかい}は、{器|うつわ}を{焼|や}けなかった") + "</small></h1>" +
+      '<div class="kiln-box" id="kiln-box">' + art("luck-kiln", "kiln") +
+        '<div class="wares" id="wares">' + Array.from({ length: count }, function (_, i) { return art("luck-ware", "ware", "animation-delay:" + i * 0.12 + "s"); }).join("") + "</div></div>" +
+      '<div id="kiln-next"></div>', "namie kiln-screen");
+    if (!count) {
+      // 正解が0のときは運を回さない（運が回るのは、正解したあとだけ）。工芸の説明だけ読んで、旅にもどる
+      $("kiln-next").innerHTML = '<p class="mame"><span>' + r("{豆知識|まめちしき}") + "</span>" + r(craft.description) + "</p>" +
+        '<button class="big main" data-pick="next" type="button">' + r("{旅|たび}にもどる") + "</button>";
+      await waitPick(flow);
+      return;
+    }
+    const results = E.fireKiln(t, count);
+    $("kiln-box").classList.add("fire");
+    S.play("kiln");
+    const skipped = await wait(flow, B.kilnMs / 2);
+    // 器を出して、青ひびの入りかたを見せる
+    $("wares").innerHTML = results.map(function (x, i) {
+      return art("luck-ware-" + x.kiln.id, "ware out " + x.kiln.id, "animation-delay:" + i * 0.08 + "s");
+    }).join("");
+    $("kiln-box").classList.remove("fire");
+    const best = results.some(function (x) { return x.kiln.id === "migoto"; });
+    if (best) { S.play("ballGold"); FX.burst($("wares"), 30, 8); } else S.play("getItem");
+    if (!skipped) await wait(flow, B.kilnMs / 2);
+    await luckCard(flow, "{窯出|かまだ}しの{結果|けっか}", results.map(kilnRow), best ? "gold" : "");
+  }
+  function kilnRow(x, i) {
+    const k = x.kiln, ware = art("luck-ware-" + k.id, "ware " + k.id + (x.type === "treasure" ? " badge" : ""));
+    const label = "{器|うつわ}" + (i + 1) + "：" + k.name;
+    if (x.type === "treasure") return { pic: icon(x.data) + ware, label: label, name: x.data.name, effect: x.data.text, fact: x.data.fact, kind: "migoto" };
+    if (x.type === "mult") return { pic: ware, label: label, name: "{倍率|ばいりつ}+" + x.add, effect: k.text, fact: k.fact };
+    return {
+      pic: ware, label: label, name: "コイン" + x.coins + "{枚|まい}", fact: k.fact,
+      effect: x.full === "all" ? "{大堀相馬焼|おおぼりそうまやき}のお{宝|たから}はもう{持|も}っているので、かわりにコイン（{旅|たび}のあとにもらえる）"
+        : x.full ? "お{宝|たから}がいっぱいなので、かわりにコイン（{旅|たび}のあとにもらえる）" : k.text
+    };
+  }
+
+  // 3問とも正解：大堀相馬焼の二重焼（幻）を必ずもらえる（知識で確定できるように）
+  async function maboroshiShow(flow, t) {
+    const res = E.maboroshi(t), d = res.data;
+    S.play("maboroshi");
+    FX.flash();
+    FX.goldRain(80, 22);
+    await luckCard(flow, "{全問|ぜんもん}{正解|せいかい}のごほうび", [{
+      pic: '<span class="mabo-pic">' + icon(d) + "</span>", kind: "maboroshi",
+      label: "{幻|まぼろし}のお{宝|たから}", name: d.name, fact: d.fact,
+      effect: res.type === "coin" ? "もう{持|も}っているので、かわりにコイン" + res.coins + "{枚|まい}（{旅|たび}のあとにもらえる）"
+        : res.type === "full" ? d.text + "　お{宝|たから}がいっぱいなので、{次|つぎ}の{画面|がめん}で{入|い}れかえるか{決|き}めよう" : d.text
+    }], "maboroshi");
+    if (res.type !== "full") return;
+    // お宝がいっぱいのとき：どれと入れかえるか選ぶ（入れかえないなら、かわりにコイン）
+    place.innerHTML = r("どれと{入|い}れかえる？");
+    show(
+      '<h1 class="heading">' + r("どれと{入|い}れかえる？") + "<small>" + r(d.name) + "</small></h1>" +
+      '<div class="goods">' + t.treasures.map(function (x, i) {
+        return '<button class="good treasure" data-pick="' + i + '" type="button">' + icon(x.data) +
+          "<span><b>" + r(x.data.name) + '</b><em class="effect">' + r(x.data.text) + "</em></span></button>";
+      }).join("") + "</div>" +
+      '<button class="big" data-pick="keep" type="button">' + r("{入|い}れかえない（コイン" + B.nijuyakiCoins + "{枚|まい}）") + "</button>", "market");
+    const b = await waitPick(flow);
+    const index = b.dataset.pick === "keep" ? null : Number(b.dataset.pick);
+    E.swapTreasure(t, index, d);
+    S.play(index === null ? "coin" : "getItem");
+    b.classList.add("taken");
+    await wait(flow, 500);
+  }
+
   // ---------- 市場 ----------
-  function icon(d) { return '<img src="' + d.image + '" alt="">'; }
+  // 絵がまだないお宝（浪江町の青ひび・走り駒）は、CSSで描いた仮の器にする。絵を assets/ に置けば、その絵が出る
+  const ICON_PH = { "t-obori-aohibi": "aohibi", "t-obori-hashirigoma": "koma" };
+  const iconMissing = {};
+  function icon(d) {
+    const ph = ICON_PH[d.id];
+    if (ph && iconMissing[d.id]) return '<span class="art icon-ph ' + ph + '"></span>';
+    return '<img src="' + d.image + '" alt=""' + (ph ? ' data-ph="' + ph + '" data-id="' + d.id + '"' : "") + ">";
+  }
   function slots(t) {
     let html = "";
     for (let i = 0; i < B.maxTreasures; i++) html += t.treasures[i] ? slot(t, t.treasures[i].data) : '<div class="slot"></div>';
@@ -651,7 +812,7 @@
   // 持っているお宝1つ。今日の天気で強くなっているお宝には、天気の印をつける
   function slot(t, d) {
     const boosted = E.weatherBoost(t, d) > 1;
-    return '<div class="slot' + (boosted ? " boost" : "") + '">' + icon(d) + (boosted ? weatherArt(t.weather, "w-badge") : "") + "</div>";
+    return '<div class="slot' + (boosted ? " boost" : "") + (d.rarity === "maboroshi" ? " maboroshi" : "") + '">' + icon(d) + (boosted ? weatherArt(t.weather, "w-badge") : "") + "</div>";
   }
   function badges(t, item) {
     if (item.type === "card") return '<span class="tag card-tag">カード ' + r(B.cardCopies + "{枚|まい}") + "</span>";
@@ -662,9 +823,9 @@
   function goods(t, offer) {
     return offer.map(function (item, i) {
       const d = item.data, set = item.type === "treasure" && E.wouldSet(t, d);
-      return '<button class="good ' + item.type + (d.city === "hidden" ? " rare" : "") + '" data-pick="' + i + '" type="button">' + icon(d) +
+      return '<button class="good ' + item.type + '" data-pick="' + i + '" type="button">' + icon(d) +
         "<span><b>" + r(d.name) + "</b>" +
-        '<em class="tags">' + (d.city === "hidden" ? '<span class="tag rare-tag">' + r("{隠|かく}しお{宝|たから}") + "</span>" : "") + badges(t, item) + "</em>" +
+        '<em class="tags">' + badges(t, item) + "</em>" +
         '<em class="effect">' + r(d.text) + "</em>" +
         '<em class="fact">' + r(d.fact) + "</em>" +
         (set ? '<em class="set">' + r(DENTOME.tagNames[set] + "そろい！ さらに ×" + B.tagSetMult) + "</em>" : "") +
@@ -752,8 +913,10 @@
 
   // ---------- コレクション ----------
   function coinTag(n) { return '<span class="coins"><img src="assets/coin.png" alt="コイン">' + num(n) + "</span>"; }
-  // 隠しの工芸は、親方の試験に1回合格すると見られる
-  function isVisible(craft) { return craft.city !== "hidden" || my.passed > 0; }
+  // ボーナスステージの工芸（大堀相馬焼）は、浪江町に1回行くと見られる
+  function isVisible(craft) {
+    return !craft.bonus || my.namieVisited || craft.collection.some(function (i) { return my.owned.includes(i.id); });
+  }
   function canCollect() {
     return DENTOME.crafts.some(function (c) {
       return isVisible(c) && c.collection.some(function (i) { return !my.owned.includes(i.id) && i.price <= my.coins; });
@@ -781,7 +944,7 @@
         "<span>" + r("{倍率|ばいりつ}") + " <b>+" + multText(my.owned.length * B.collectMult) + "</b></span></p>" +
       DENTOME.crafts.map(function (c) {
         if (!isVisible(c)) {
-          return '<section class="craft secret"><h2>？？？</h2><p>' + r("{親方|おやかた}の{試験|しけん}に{合格|ごうかく}すると、{見|み}られるよ") + "</p></section>";
+          return '<section class="craft secret"><h2>？？？</h2><p>' + r("ボーナスステージに{行|い}くと、{見|み}られるよ") + "</p></section>";
         }
         return '<section class="craft"><h2>' + r(c.name) + '</h2><div class="shelf">' + c.collection.map(function (i) {
           const have = my.owned.includes(i.id);
@@ -798,7 +961,7 @@
     const find = function (id) { return DENTOME.treasures.concat(DENTOME.cards).find(function (d) { return d.id === id; }); };
     if (g.unlock) return "{市場|いちば}に、" + (g.unlock[0] === "t" ? "お{宝|たから}" : "カード") + "「" + find(g.unlock).name + "」がならぶ";
     if (g.startCard) return "{最初|さいしょ}の{山札|やまふだ}に、カード「" + find(g.startCard).name + "」が1{枚|まい}ふえる";
-    return "{市場|いちば}に、{隠|かく}しお{宝|たから}が{出|で}やすくなる";
+    return "{福引|ふくび}きで、{金|きん}の{玉|たま}（{招待状|しょうたいじょう}）が{出|で}やすくなる";
   }
 
   function openItem(id, justGot) {

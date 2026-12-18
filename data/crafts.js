@@ -4,8 +4,8 @@
 // gift=集めると起きること
 //   unlock: そのお宝（t-…）やカード（c-…）が、次の旅から市場に並ぶ。集めるまでは市場に出ない
 //   startCard: 旅の始まりの山札に、そのカードが1枚ふえる
-//   hiddenChance: 隠しお宝が市場に並ぶ確率が上がる（0.1 = 100回に10回ふえる）
-// city: "hidden" の工芸は、親方の試験に1回合格するまで「？？？」になっている
+//   goldWeight: 福引きの金の玉（浪江町への招待状）の出やすさ（weight）に、この数を足す
+// bonus: true の工芸（浪江町の大堀相馬焼）は、浪江町に1回行くまで「？？？」になっている
 window.DENTOME = window.DENTOME || {};
 DENTOME.crafts = [
   {
@@ -75,15 +75,16 @@ DENTOME.crafts = [
   },
   {
     id: "obori-soma",
-    city: "hidden",
+    city: "namie",
+    bonus: true,
     name: "{大堀相馬焼|おおぼりそうまやき}",
     tags: ["土"],
     description: "{福島県|ふくしまけん}{浪江町|なみえまち}の{大堀|おおぼり}{地区|ちく}で、{江戸|えど}{時代|じだい}のはじめから{作|つく}られてきた{焼き物|やきもの}です。{青|あお}ひび、{走り駒|はしりごま}、{二重焼|にじゅうやき}が{特|とく}ちょうです。",
     source: "https://kougeihin.jp/craft/0401/",
     collection: [
-      { id: "obori-aohibi", name: "{青|あお}ひびの{器|うつわ}", price: 40, image: "assets/item-obori-aohibi.png", gift: { hiddenChance: 0.1 } },
-      { id: "obori-hashirigoma", name: "{走り駒|はしりごま}の{器|うつわ}", price: 80, image: "assets/item-obori-hashirigoma.png", gift: { hiddenChance: 0.1 } },
-      { id: "obori-nijuyaki", name: "{二重焼|にじゅうやき}の{湯|ゆ}のみ", price: 120, image: "assets/item-obori-nijuyaki.png", gift: { hiddenChance: 0.2 } }
+      { id: "obori-aohibi", name: "{青|あお}ひびの{器|うつわ}", price: 40, image: "assets/item-obori-aohibi.png", gift: { goldWeight: 1 } },
+      { id: "obori-hashirigoma", name: "{走り駒|はしりごま}の{器|うつわ}", price: 80, image: "assets/item-obori-hashirigoma.png", gift: { goldWeight: 1 } },
+      { id: "obori-nijuyaki", name: "{二重焼|にじゅうやき}の{湯|ゆ}のみ", price: 120, image: "assets/item-obori-nijuyaki.png", gift: { goldWeight: 2 } }
     ]
   }
 ];

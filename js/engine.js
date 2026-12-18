@@ -55,6 +55,9 @@ DENTOME.engine = (function () {
       retried: {},            // もう一度出した問題
       invitation: null,       // 福引きの金の玉でもらった招待状（行けるボーナスステージ）。1回の旅で1枚まで
       weather: null,          // 今日の天気（data/luck.js の weather の1つ）。旅の始まりに決まる
+      bonusDone: false,       // この旅で、もうボーナスステージ（浪江町）に寄ったか
+      runMult: 0,             // この旅のあいだ、倍率に足す数（窯出しの「きれい」・原石など）
+      runBase: 0,             // この旅のあいだ、基本点に足す数（原石など）
       exam: pick(DENTOME.exams),
       current: null
     };
@@ -74,9 +77,6 @@ DENTOME.engine = (function () {
   function isOpen(trip, d) {
     const locked = allItems().some(function (i) { return i.gift.unlock === d.id; });
     return !locked || trip.gifts.some(function (g) { return g.unlock === d.id; });
-  }
-  function hiddenChance(trip) {
-    return trip.gifts.reduce(function (sum, g) { return sum + (g.hiddenChance || 0); }, B.hiddenChance);
   }
 
   // 旅のあとにもらえるコイン
@@ -105,7 +105,12 @@ DENTOME.engine = (function () {
 
   // ---------- 工房の進み方 ----------
   function isExam(trip) { return trip.workshop === LAST; }
-  function examRule(trip) { return isExam(trip) ? trip.exam.rule : {}; }
+  // 親方の試験の特別ルール。二重焼（幻）があると消える
+  function bossCanceled(trip) {
+    return trip.treasures.some(function (t) { return (t.data.effect.cancelBossRules || 0) > 0; });
+  }
+  function bossRule(trip) { return bossCanceled(trip) ? {} : trip.exam.rule; }
+  function examRule(trip) { return isExam(trip) ? bossRule(trip) : {}; }
   function quota(trip) { return B.quota[trip.workshop]; }
   function isCleared(trip) { return trip.workshopScore >= quota(trip); }
 
@@ -238,6 +243,7 @@ DENTOME.engine = (function () {
       case "tagCountMultAdd":        return e.add * countTag(trip, e.tag);
       case "treasureCountMultAdd":   return e.add * trip.treasures.length;
       case "perfectStageNextMultAdd": return trip.perfectBefore ? e.add : 0;
+      case "randomMultGrowPerCorrect": return t.grow;
     }
     return 0;
   }
@@ -266,7 +272,7 @@ DENTOME.engine = (function () {
     return trip.weather;
   }
   // 数字で強くできない効果（市場の品がふえる・まちがいから守る など）は、天気では変わらない
-  const NOT_BOOSTED = ["marketChoicesAdd", "missGuardPerStage", "missShieldPerRun", "keepMultOnMiss"];
+  const NOT_BOOSTED = ["marketChoicesAdd", "missGuardPerStage", "keepMultOnMiss"];
   // 天気で、このお宝（d はお宝のデータ）の効果が何倍になるか。関係なければ 1
   function weatherBoost(trip, d) {
     const w = trip.weather;
@@ -285,13 +291,13 @@ DENTOME.engine = (function () {
   // ---------- 得点 ----------
   // 答える前の基本点と倍率（画面に出しておく数字）
   function basePoint(trip) {
-    return B.basePoint[trip.workshop] + trip.current.baseAdd + trip.treasures.reduce(function (sum, t) {
+    return B.basePoint[trip.workshop] + trip.runBase + trip.current.baseAdd + trip.treasures.reduce(function (sum, t) {
       const e = t.data.effect;
       return sum + t.bonus + (e.type === "basePerStage" ? e.add * weatherBoost(trip, t.data) * trip.workshop * triggerCount(trip, t) : 0);
     }, 0);
   }
-  // 最初の倍率：1 ＋ コレクションの力 ＋ 連続正解
-  function startMult(trip, combo) { return 1 + B.collectMult * trip.gifts.length + B.comboStep * Math.max(0, combo - 1); }
+  // 最初の倍率：1 ＋ コレクションの力 ＋ この旅のあいだの力（窯出し・原石）＋ 連続正解
+  function startMult(trip, combo) { return 1 + B.collectMult * trip.gifts.length + trip.runMult + B.comboStep * Math.max(0, combo - 1); }
   function preview(trip) {
     const cur = trip.current;
     return { point: basePoint(trip), mult: startMult(trip, trip.combo + 1) * cur.mult * trip.miniMult * trip.nextMult };
@@ -302,7 +308,9 @@ DENTOME.engine = (function () {
   function scoreNow(trip, seconds) {
     const cur = trip.current, steps = [];
     const left = Math.max(0, 1 - seconds / cur.limit);
-    const point = Math.round(basePoint(trip) * (1 + B.speedBonus * left));
+    // 走り駒：決まった秒数より速く正解すると、速さのボーナスが何倍にもなる
+    const fast = trip.treasures.find(function (t) { return t.data.effect.type === "speedBonusMult" && seconds <= t.data.effect.seconds; });
+    const point = Math.round(basePoint(trip) * (1 + B.speedBonus * left * (fast ? fast.data.effect.mult : 1)));
     let mult = startMult(trip, trip.combo);
     if (trip.combo > 1) steps.push({ kind: "combo", combo: trip.combo, op: "×", by: mult, mult: mult });
 
@@ -326,7 +334,7 @@ DENTOME.engine = (function () {
     if (trip.miniMult !== 1) { mult *= trip.miniMult; steps.push({ kind: "mini", op: "×", by: trip.miniMult, mult: mult }); }
     if (cur.mult !== 1) { mult *= cur.mult; steps.push({ kind: "card", op: "×", by: cur.mult, mult: mult }); }
     if (trip.nextMult !== 1) { mult *= trip.nextMult; steps.push({ kind: "penalty", op: "×", by: trip.nextMult, mult: mult }); }
-    return { point: point, start: startMult(trip, 1), gained: Math.round(point * mult), steps: steps };
+    return { point: point, start: startMult(trip, 1), gained: Math.round(point * mult), steps: steps, fast: fast ? trip.treasures.indexOf(fast) : undefined };
   }
 
   // 答え合わせ。choice は選んだもの（時間切れなら null）、seconds はかかった秒数
@@ -339,7 +347,12 @@ DENTOME.engine = (function () {
       trip.combo++;
       trip.correctCount++;
       trip.workshopCorrect++;
-      trip.treasures.forEach(function (t) { t.stack++; });
+      trip.treasures.forEach(function (t) {
+        t.stack++;
+        // 青ひび：正解するたびに、倍率に足す数が 0.1〜0.3 のどれかだけ広がる
+        const e = t.data.effect;
+        if (e.type === "randomMultGrowPerCorrect") t.grow += Math.round((e.min + Math.random() * (e.max - e.min)) * 10) / 10;
+      });
       res = scoreNow(trip, seconds);
       trip.nextMult = 1;
       // 沈金：続けて正解するたびに、次の問題から基本点がずっとふえる
@@ -353,14 +366,17 @@ DENTOME.engine = (function () {
       });
     } else {
       trip.mistakes.push({ question: cur.question, picked: choice ? choice.text : null });
-      const shield = trip.treasures.find(function (t) { return t.data.effect.type === "missShieldPerRun" && t.used < t.data.effect.count; });
-      const guard = trip.treasures.find(function (t) { return t.data.effect.type === "missGuardPerStage" && t.used < t.data.effect.count; });
-      const keeper = shield || guard;
-      if (shield) res = scoreNow(trip, seconds);      // 二重焼：0点にならない
-      trip.nextMult = shield ? 1 : cur.penalty;
+      const keeper = trip.treasures.find(function (t) { return t.data.effect.type === "missGuardPerStage" && t.used < t.data.effect.count; });
+      trip.nextMult = cur.penalty;
+      const warm = findTreasure(trip, "keepMultOnMiss");
       if (keeper) {
         keeper.used++;
         res.saved = trip.treasures.indexOf(keeper);   // コンボと倍率を守ったお宝
+      } else if (warm) {
+        // 二重焼（幻）：コンボは切れるが、重ねた倍率は冷めない（何回でも）
+        trip.combo = 0;
+        trip.treasures.forEach(function (t) { t.streak = 0; });
+        res.kept = trip.treasures.indexOf(warm);
       } else {
         resetMult(trip);
         trip.treasures.forEach(function (t) { t.streak = 0; });
@@ -395,14 +411,12 @@ DENTOME.engine = (function () {
     const own = trip.treasures.map(function (t) { return t.data; });
     // 浪江町（ボーナスステージ）のお宝は、市場には並ばない
     const pool = DENTOME.treasures.filter(function (d) { return d.city !== "namie" && !own.includes(d) && isOpen(trip, d) && isUseful(trip, d); });
-    const hidden = pool.filter(function (d) { return d.city === "hidden" && isNew(d); });
-    const normal = newFirst(pool.filter(function (d) { return d.city !== "hidden"; }));
+    const normal = newFirst(pool);
     const more = trip.treasures.reduce(function (n, t) {
       return n + (t.data.effect.type === "marketChoicesAdd" ? t.data.effect.add : 0);
     }, 0);
     const list = normal.slice(0, B.marketChoices - B.marketCards + more);
-    if (hidden.length && Math.random() < hiddenChance(trip)) list[0] = pick(hidden);
-    const noCards = trip.workshop === LAST - 1 && trip.exam.rule.noCards;   // 次の試験でカードが使えないなら、お宝だけ
+    const noCards = trip.workshop === LAST - 1 && bossRule(trip).noCards;   // 次の試験でカードが使えないなら、お宝だけ
     const cards = noCards ? [] : newFirst(DENTOME.cards.filter(function (c) {
       return isOpen(trip, c) && (c.effect.type !== "retriggerTreasures" || trip.treasures.length > 0);
     })).slice(0, B.marketCards);
@@ -419,7 +433,10 @@ DENTOME.engine = (function () {
   // 返すもの：{ ball: 出た玉, type: "coin" | "card" | "treasure" | "invitation", coins, data, full }
   function spinFukubiki(trip) {
     // 招待状（金の玉）は1回の旅で1枚まで。もう持っていたら、金の玉は入っていないものとして選ぶ
-    const balls = DENTOME.luck.fukubiki.balls.filter(function (b) { return b.prize.type !== "bonusStage" || !trip.invitation; });
+    // コレクションで大堀相馬焼を集めると、金の玉が出やすくなる（goldWeight）
+    const more = trip.gifts.reduce(function (n, g) { return n + (g.goldWeight || 0); }, 0);
+    const balls = DENTOME.luck.fukubiki.balls.filter(function (b) { return b.prize.type !== "bonusStage" || !trip.invitation; })
+      .map(function (b) { return b.prize.type === "bonusStage" && more ? Object.assign({}, b, { weight: b.weight + more }) : b; });
     const ball = pickWeighted(balls), prize = ball.prize;
     if (prize.type === "card") {
       const cards = DENTOME.cards.filter(function (c) { return c.city === trip.cityId && isOpen(trip, c); });
@@ -450,6 +467,65 @@ DENTOME.engine = (function () {
     return { ball: ball, type: "coin", coins: n };
   }
 
+  // ---------- ボーナスステージ（浪江町）----------
+  // 出す問題。まだ見ていない問題を先に、やさしい順に（seen は、前の旅までに見た問題の id）
+  function namieQuestions(seen) {
+    const list = shuffle(DENTOME.questions.filter(function (q) { return q.city === "namie"; }));
+    return list.sort(function (a, b) { return seen.includes(a.id) - seen.includes(b.id); })
+      .slice(0, B.namieQuestions).sort(function (a, b) { return a.level - b.level; });
+  }
+
+  // お宝を渡す。いっぱいなら渡さずに false
+  function giveTreasure(trip, d) {
+    if (trip.treasures.length >= B.maxTreasures) return false;
+    take(trip, { type: "treasure", data: d });
+    return true;
+  }
+
+  // 窯出し。正解した数（count）だけ器を焼き、器ごとに青ひびの出かたを運で決めて、ものを渡す
+  // 返すもの：[{ kiln: 出かた, type: "coin" | "mult" | "treasure", coins, add, data, full }]
+  function fireKiln(trip, count) {
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const k = pickWeighted(DENTOME.luck.kiln), rw = k.reward;
+      if (rw.type === "multAddRun") {
+        trip.runMult += rw.add;
+        out.push({ kiln: k, type: "mult", add: rw.add });
+        continue;
+      }
+      if (rw.type === "treasure") {
+        const own = trip.treasures.map(function (t) { return t.data; });
+        const pool = rw.ids.map(function (id) { return DENTOME.treasures.find(function (d) { return d.id === id; }); })
+          .filter(function (d) { return d && !own.includes(d); });
+        const d = pool.length ? pick(pool) : null;
+        if (d && giveTreasure(trip, d)) { out.push({ kiln: k, type: "treasure", data: d }); continue; }
+        // 持てない（full）・もう全部持っている（all）ときは、かわりにコイン（運が悪くても、少しはもらえる）
+        trip.extraCoins += B.fukuFullCoins;
+        out.push({ kiln: k, type: "coin", coins: B.fukuFullCoins, full: d ? "full" : "all" });
+        continue;
+      }
+      trip.extraCoins += rw.add;
+      out.push({ kiln: k, type: "coin", coins: rw.add });
+    }
+    return out;
+  }
+
+  // 3問とも正解したときの二重焼（幻）。知識で確定できるように、運は使わない
+  // 返すもの：{ type: "treasure" | "coin" | "full", data, coins }。"full" のときは、入れかえるお宝を選んでもらう
+  function maboroshi(trip) {
+    const d = DENTOME.treasures.find(function (x) { return x.rarity === "maboroshi"; });
+    if (trip.treasures.some(function (t) { return t.data === d; })) {
+      trip.extraCoins += B.nijuyakiCoins;
+      return { type: "coin", data: d, coins: B.nijuyakiCoins };
+    }
+    return giveTreasure(trip, d) ? { type: "treasure", data: d } : { type: "full", data: d };
+  }
+  // お宝がいっぱいのとき：index 番目のお宝と入れかえる。index が null なら入れかえずにコイン
+  function swapTreasure(trip, index, d) {
+    if (index === null) { trip.extraCoins += B.nijuyakiCoins; return; }
+    trip.treasures.splice(index, 1, { data: d, stack: 0, bonus: 0, streak: 0, used: 0, grow: 0 });
+  }
+
   // コインで品を入れかえる。使うたびに高くなる
   function rerollCost(trip) { return B.rerollCost + B.rerollStep * trip.rerolls; }
   function reroll(trip, seen) { trip.rerolls++; return marketOffer(trip, seen); }
@@ -466,13 +542,14 @@ DENTOME.engine = (function () {
         if (trip.hand.length < B.handMax) trip.hand.push(item.data); else trip.draw.push(item.data);
       }
     } else if (trip.treasures.length < B.maxTreasures) {
-      trip.treasures.push({ data: item.data, stack: 0, bonus: 0, streak: 0, used: 0 });
+      trip.treasures.push({ data: item.data, stack: 0, bonus: 0, streak: 0, used: 0, grow: 0 });
     }
   }
 
   return {
-    pickWeighted: pickWeighted, fukubikiSpins: fukubikiSpins, spinFukubiki: spinFukubiki,
+    shuffle: shuffle, pickWeighted: pickWeighted, fukubikiSpins: fukubikiSpins, spinFukubiki: spinFukubiki,
     chooseWeather: chooseWeather, weatherBoost: weatherBoost,
+    bossCanceled: bossCanceled, namieQuestions: namieQuestions, fireKiln: fireKiln, maboroshi: maboroshi, swapTreasure: swapTreasure,
     createTrip: createTrip, nextQuestion: nextQuestion, answer: answer, preview: preview,
     coins: coins, isMini: isMini, createMini: createMini, finishMini: finishMini,
     canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, isExam: isExam,

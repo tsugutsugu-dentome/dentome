@@ -114,6 +114,9 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
 .pin b { display: block; padding: 2px 10px; border-radius: 8px; background: #fffaf0; line-height: 1.8; white-space: nowrap; }
 .pin.on i { background: var(--ng); transform: scale(1.35); }
 .pin.on b { background: var(--gold); }
+/* ボーナスステージの町（浪江町）。行ったことがないうちは「？」 */
+.pin.bonus i { background: #4f9a8a; }
+.pin.secret b { background: #e6ddc6; color: #7d6d4f; }
 
 /* ---- 工房 ---- */
 .shop {
@@ -138,6 +141,7 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
 .owned:empty { display: none; }
 .owned .slot { width: 40px; height: 40px; }
 .owned .slot:only-child { grid-column: span 2; width: 56px; height: 56px; margin: auto; }
+.owned.many { grid-template-columns: repeat(3, 40px); }     /* お宝が5つのときは3列にして、2段におさめる */
 .score { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .calc { display: flex; align-items: center; gap: 8px; font-size: 26px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .calc i { font-style: normal; font-size: 20px; }
@@ -305,11 +309,9 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
 .good .effect { font-size: 16px; line-height: 1.8; font-weight: 700; color: #8a2a20; }
 .good .fact { font-size: 14px; line-height: 1.8; color: #5b4a36; }
 .good.card { height: auto; overflow: visible; background: #e6ecf2; box-shadow: 0 5px 0 #7f8fa3; flex-direction: row; justify-content: flex-start; padding: 8px 12px 10px; }
-.good.rare { background: linear-gradient(120deg, #fff3c4, #f7f1e3 50%, #ffe08a); }
 .good .set { margin-top: 4px; padding: 0 8px; border-radius: 8px; background: #a8372c; color: #fff; font-size: 14px; line-height: 2; font-weight: 700; }
 .tag { display: inline-block; margin-right: 6px; padding: 0 8px; border-radius: 8px; background: var(--navy); color: #fff; font-size: 13px; line-height: 1.9; }
 .card-tag { background: #34506a; }
-.rare-tag { background: #a8372c; }
 .good.taken { box-shadow: 0 0 0 4px var(--gold-light), 0 0 28px var(--gold-light); }
 .goods:has(.taken) .good:not(.taken) { opacity: 0.35; }
 
@@ -404,6 +406,61 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
 .w-big .weather { width: 72px; height: 72px; }
 .w-big p { flex: 1; text-align: left; font-weight: 700; color: var(--gold-light); }
 .sheet .mame { color: var(--ink); text-align: left; }
+
+/* ---- ボーナスステージ（浪江町）：青磁の色で、落ち着いた雰囲気に ---- */
+.namie { background: linear-gradient(#1f3d40, #142629); }
+.namie-head { flex: none; text-align: center; font-family: var(--mincho); font-size: 20px; line-height: 1.8; color: #bfe3d6; }
+.namie .paper { flex: 1; }
+.namie-next { flex: none; min-height: 68px; }
+.namie-next .mame { margin-bottom: 12px; }
+.kiln-screen { justify-content: center; }
+.kiln-box { flex: none; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+/* 窯（仮の絵）：土でできた丸い窯。焼いている間は、口が赤く光る */
+.kiln {
+  width: min(52vw, 200px); aspect-ratio: 4 / 3; height: auto;
+  border-radius: 50% 50% 10px 10px / 80% 80% 10px 10px;
+  background: radial-gradient(circle at 40% 30%, #a77a55, #6e4a2f 70%);
+  box-shadow: inset 0 -10px 0 #4d321f;
+}
+.kiln::before { content: ""; position: absolute; left: 34%; right: 34%; bottom: 10%; height: 38%; border-radius: 50% 50% 4px 4px / 70% 70% 4px 4px; background: #2a1a10; transition: background 0.2s, box-shadow 0.2s; }
+.kiln-box.fire .kiln::before { background: radial-gradient(circle at 50% 80%, #fff2a8, #ff9a2e 45%, #c0391b); box-shadow: 0 0 30px 8px rgba(255, 140, 40, 0.8); animation: flame 0.25s ease-in-out infinite alternate; }
+@keyframes flame { to { filter: brightness(1.3); } }
+.wares { display: flex; justify-content: center; gap: 12px; min-height: 46px; }
+/* 器（仮の絵）：焼く前は素焼きの色。焼けると青磁の色になり、青ひびが入る（みごとなほど、ひびが細かい） */
+.ware { width: 60px; height: 42px; border-radius: 4px 4px 50% 50% / 4px 4px 100% 100%; background: #d8c6a2; box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.35), 0 3px 6px rgba(0, 0, 0, 0.4); }
+.ware.futsu, .ware.kirei, .ware.migoto { background: linear-gradient(#a9d3c4, #6fa898); }
+.ware.futsu::after, .ware.kirei::after, .ware.migoto::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.ware.futsu::after { background: repeating-linear-gradient(60deg, transparent 0 13px, rgba(30, 60, 55, 0.45) 13px 14px); }
+.ware.kirei::after { background: repeating-linear-gradient(60deg, transparent 0 8px, rgba(30, 60, 55, 0.5) 8px 9px), repeating-linear-gradient(-50deg, transparent 0 11px, rgba(30, 60, 55, 0.4) 11px 12px); }
+.ware.migoto::after { background: repeating-linear-gradient(60deg, transparent 0 5px, rgba(20, 50, 45, 0.55) 5px 6px), repeating-linear-gradient(-50deg, transparent 0 6px, rgba(20, 50, 45, 0.5) 6px 7px), repeating-linear-gradient(10deg, transparent 0 9px, rgba(20, 50, 45, 0.4) 9px 10px); }
+.ware.migoto { box-shadow: 0 0 0 2px var(--gold-light), 0 0 18px rgba(255, 217, 122, 0.8); }
+.wares .ware { animation: rise 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes rise { from { transform: translateY(-34px) scale(0.6); opacity: 0; } }
+.prize-pic .ware:first-child { height: 46px; margin-top: 9px; }
+
+/* 絵がまだないお宝の仮の絵：大堀相馬焼の器（青ひび＝青磁にひび、走り駒＝白っぽい器に「馬」）*/
+.icon-ph { display: block; width: 100%; height: 100%; border-radius: 14%; background: #22343a; box-shadow: inset 0 0 0 2px #c9a227; }
+.icon-ph::before { content: ""; position: absolute; left: 15%; right: 15%; top: 32%; bottom: 18%; border-radius: 4px 4px 50% 50% / 4px 4px 100% 100%; }
+.icon-ph.aohibi::before { background: repeating-linear-gradient(60deg, transparent 0 4px, rgba(20, 50, 45, 0.55) 4px 5px), repeating-linear-gradient(-50deg, transparent 0 5px, rgba(20, 50, 45, 0.5) 5px 6px), linear-gradient(#a9d3c4, #6fa898); }
+.icon-ph.koma::before { background: linear-gradient(#efe9da, #cdc3a8); }
+.icon-ph.koma::after { content: "馬"; position: absolute; left: 0; right: 0; top: 38%; text-align: center; font-family: var(--mincho); font-size: 15px; font-weight: 800; line-height: 1.4; color: #6b3b1f; }
+.good .icon-ph { width: 60px; height: 60px; flex: none; }
+
+/* 幻のお宝（rarity: "maboroshi"）：金とはちがう、色が移り変わる光 */
+.slot.maboroshi, .mabo-pic { border-radius: 10px; box-shadow: 0 0 0 2px #fff, 0 0 16px 3px #c9b6ff; animation: mabo 2.4s linear infinite; }
+.mabo-pic { display: block; width: 64px; height: 64px; }
+.mabo-pic img { display: block; width: 100%; height: 100%; }
+.luck.luck-maboroshi .luck-card { box-shadow: 0 0 0 4px #fff, 0 0 46px 6px #c9b6ff; animation: slam 0.22s cubic-bezier(0.2, 1.4, 0.4, 1) both, mabo-card 2.4s linear infinite; }
+@keyframes mabo {
+  0%, 100% { box-shadow: 0 0 0 2px #fff, 0 0 16px 3px #9fd8ff; }
+  33% { box-shadow: 0 0 0 2px #fff, 0 0 16px 3px #ffe08a; }
+  66% { box-shadow: 0 0 0 2px #fff, 0 0 16px 3px #f4a8ff; }
+}
+@keyframes mabo-card {
+  0%, 100% { box-shadow: 0 0 0 4px #fff, 0 0 46px 6px #9fd8ff; }
+  33% { box-shadow: 0 0 0 4px #fff, 0 0 46px 6px #ffe08a; }
+  66% { box-shadow: 0 0 0 4px #fff, 0 0 46px 6px #f4a8ff; }
+}
 
 /* ---- 福引き ---- */
 .fukubiki { justify-content: center; background: url("../assets/noren.png") center -6px / 480px auto no-repeat, linear-gradient(#3b1a12, #1a1420 55%); padding-top: 22px; }
@@ -537,7 +594,7 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
   .topbar { padding-top: 3px; padding-bottom: 3px; }
   .quota { height: 26px; }
   .stage { height: 64px; }
-  .owned { grid-template-columns: repeat(2, 30px); }
+  .owned { grid-template-columns: repeat(2, 30px); } .owned.many { grid-template-columns: repeat(3, 30px); }
   .owned .slot { width: 30px; height: 30px; }
   .owned .slot:only-child { width: 44px; height: 44px; }
   .calc { font-size: 22px; }
@@ -570,7 +627,7 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
   .quota { height: 42px; } .quota p { font-size: 18px; } .quota b { font-size: 25px; }
   .timer { height: 26px; } .timer .bar { height: 12px; } .timer b { width: 36px; font-size: 23px; }
   .stage { height: 120px; }
-  .owned { grid-template-columns: repeat(2, 56px); } .owned .slot { width: 56px; height: 56px; }
+  .owned { grid-template-columns: repeat(2, 56px); } .owned.many { grid-template-columns: repeat(3, 56px); } .owned .slot { width: 56px; height: 56px; }
   .owned .slot:only-child { width: 80px; height: 80px; }
   .calc { font-size: 38px; } .point, .mult { min-width: 110px; }
   .step { height: 42px; font-size: 20px; } .step.lucky { font-size: 27px; }
@@ -594,6 +651,8 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
   .sky-cell .weather { width: 120px; height: 120px; } .sky-cell b { font-size: 26px; } .sky { gap: 22px; }
   .weather-chip { width: 54px; } .weather-chip .weather { width: 42px; height: 42px; }
   .slot .w-badge { width: 26px; height: 26px; } .w-big .weather { width: 96px; height: 96px; }
+  .namie-head { font-size: 26px; } .kiln { width: 280px; } .ware { width: 84px; height: 58px; } .wares { min-height: 62px; gap: 18px; }
+  .mabo-pic { width: 92px; height: 92px; } .good .icon-ph { width: 92px; height: 92px; } .icon-ph.koma::after { font-size: 24px; }
   .garagara { width: 260px; } .tray { min-height: 52px; } .tray .ball { width: 46px; height: 46px; } .spins { font-size: 23px; } .spins b { font-size: 38px; }
   .luck { padding: 32px; } .luck-card { padding: 18px 26px 12px; } .luck-card h2 { font-size: 32px; }
   .luck-row { grid-template-columns: 92px minmax(0, 1fr); gap: 8px 18px; } .luck-row b { font-size: 25px; } .luck-row small { font-size: 17px; } .luck-row div p, .mame { font-size: 19px; }
