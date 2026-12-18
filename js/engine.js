@@ -76,6 +76,27 @@ DENTOME.engine = (function () {
   // この旅（の段位）で、そのしくみが使えるか。cards・fukubiki・reroll・weather・stone・mini・examRules
   function has(trip, name) { return trip.rank.systems.includes(name); }
 
+  // ---------- テスト用：持ち物と始め方 ----------
+  // ?test のときだけ main から呼ぶ。setup = { treasures: [お宝の id], deck: [カードの id], weather: 天気の id, startAt: 0〜3 }
+  // お宝は5つまで。カードと天気は、その段位で使えるときだけ。startAt は、はじめる工房（3 は親方の試験）
+  function applySetup(trip, setup) {
+    const find = function (list, id) { return list.find(function (d) { return d.id === id; }); };
+    if (setup.treasures && setup.treasures.length) {
+      trip.treasures = [];
+      setup.treasures.slice(0, B.maxTreasures).forEach(function (id) {
+        const d = find(DENTOME.treasures, id);
+        if (d) take(trip, { type: "treasure", data: d });
+      });
+    }
+    if (has(trip, "cards") && setup.deck && setup.deck.length) {
+      trip.hand = []; trip.discard = [];
+      trip.draw = shuffle(setup.deck.map(function (id) { return find(DENTOME.cards, id); }).filter(Boolean));
+      drawCards(trip, B.handMax);
+    }
+    if (has(trip, "weather") && setup.weather) trip.weather = find(DENTOME.luck.weather, setup.weather) || null;
+    if (setup.startAt > 0) trip.workshop = Math.min(LAST, setup.startAt);
+  }
+
   // ---------- 段位 ----------
   // 選べる段位の数。段位ごとの合格回数（passes）が B.rankUpPasses に届くと、次の段位が開く
   function openRanks(passes) {
@@ -596,7 +617,7 @@ DENTOME.engine = (function () {
   }
 
   return {
-    has: has, openRanks: openRanks, shuffle: shuffle, pickWeighted: pickWeighted, fukubikiSpins: fukubikiSpins, spinFukubiki: spinFukubiki,
+    has: has, openRanks: openRanks, applySetup: applySetup, shuffle: shuffle, pickWeighted: pickWeighted, fukubikiSpins: fukubikiSpins, spinFukubiki: spinFukubiki,
     chooseWeather: chooseWeather, weatherBoost: weatherBoost,
     stoneEarned: stoneEarned, breakStone: breakStone,
     bossCanceled: bossCanceled, namieQuestions: namieQuestions, fireKiln: fireKiln, maboroshi: maboroshi, swapTreasure: swapTreasure,

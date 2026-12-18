@@ -103,6 +103,71 @@
     setTimeout(function () { el.remove(); }, 300);
   }
 
+  // ---------- テスト用：持ち物と始め方（?test のときだけ）----------
+  // 旅の最初から持っているお宝・山札のカード・今日の天気・はじめる工房を、自分で決めて試せる。
+  // 決めた内容はこのブラウザに残る（ゲームの記録とは別。?reset では消えない。この画面の「ぜんぶ元にもどす」で消す）
+  const SETUP_KEY = "dentome-test-setup";
+  const START_NAMES = ["{工房|こうぼう}1", "{工房|こうぼう}2", "{工房|こうぼう}3", "{親方|おやかた}の{試験|しけん}"];
+  const setup = { treasures: [], deck: [], weather: "", startAt: 0 };
+  try { Object.assign(setup, JSON.parse(localStorage.getItem(SETUP_KEY)) || {}); } catch (e) { /* 最初の状態のまま */ }
+  function saveSetup() { try { localStorage.setItem(SETUP_KEY, JSON.stringify(setup)); } catch (e) { /* 保存できなくても試せる */ } }
+  function setupUsed() { return !!(setup.treasures.length || setup.deck.length || setup.weather || setup.startAt); }
+  function setupSummary() {
+    if (!setupUsed()) return "まだ{決|き}めていない（ふだんどおり）";
+    const w = DENTOME.luck.weather.find(function (x) { return x.id === setup.weather; });
+    return [setup.treasures.length ? "お{宝|たから}" + setup.treasures.length : "",
+      setup.deck.length ? "カード" + setup.deck.length + "{枚|まい}" : "",
+      w ? w.name : "", setup.startAt ? START_NAMES[setup.startAt] + "から" : ""].filter(Boolean).join("・");
+  }
+
+  async function testSetup(flow) {
+    place.innerHTML = r("テスト") + "<small>" + r("{持|も}ち{物|もの}と{始|はじ}め{方|かた}") + "</small>";
+    screen.className = "screen test-setup";
+    screen.scrollTop = 0;
+    for (;;) {
+      paintSetup();
+      const b = await waitPick(flow);
+      const kind = b.dataset.pick.split(":")[0], id = b.dataset.pick.slice(kind.length + 1);
+      if (kind === "done") { S.play("tap"); return run(choose); }
+      if (kind === "clear") { setup.treasures = []; setup.deck = []; setup.weather = ""; setup.startAt = 0; }
+      if (kind === "t") {
+        const i = setup.treasures.indexOf(id);
+        if (i >= 0) setup.treasures.splice(i, 1);
+        else if (setup.treasures.length < B.maxTreasures) setup.treasures.push(id);
+        else { FX.shake(b, 4); continue; }        // お宝は5つまで
+      }
+      if (kind === "c") { const i = setup.deck.indexOf(id); if (i >= 0) setup.deck.splice(i, 1); else setup.deck.push(id); }
+      if (kind === "w") setup.weather = id;
+      if (kind === "s") setup.startAt = Number(id);
+      S.play("tap");
+      saveSetup();
+    }
+  }
+  function paintSetup() {
+    const top = screen.scrollTop;
+    const tile = function (kind, d, on) {
+      return '<button class="ts-item' + (on ? " on" : "") + '" data-pick="' + kind + ":" + d.id + '" type="button">' + icon(d) + "<span>" + r(d.name) + "</span></button>";
+    };
+    const seg = function (kind, items, now) {
+      return '<div class="ts-seg">' + items.map(function (x) {
+        return '<button class="ts-opt' + (String(x[0]) === String(now) ? " on" : "") + '" data-pick="' + kind + ":" + x[0] + '" type="button">' + r(x[1]) + "</button>";
+      }).join("") + "</div>";
+    };
+    screen.innerHTML =
+      '<h1 class="heading">' + r("{持|も}ち{物|もの}と{始|はじ}め{方|かた}") + "<small>" + r("?test のときだけ。{決|き}めた{内容|ないよう}は、このブラウザに{残|のこ}ります") + "</small></h1>" +
+      '<section class="ts"><h2><span>' + r("お{宝|たから}（{最初|さいしょ}から{持|も}っている）") + "</span><b>" + setup.treasures.length + "/" + B.maxTreasures + "</b></h2>" +
+        '<div class="ts-grid">' + DENTOME.treasures.map(function (d) { return tile("t", d, setup.treasures.includes(d.id)); }).join("") + "</div></section>" +
+      '<section class="ts"><h2><span>' + r("{手札|てふだ}カード（{最初|さいしょ}の{山札|やまふだ}）") + "</span><b>" + setup.deck.length + r("{枚|まい}") + "</b></h2>" +
+        '<p class="ts-note">' + r("{職人|しょくにん}・{名人|めいじん}のとき。{選|えら}ばないと、ふだんの{山札|やまふだ}") + "</p>" +
+        '<div class="ts-grid">' + DENTOME.cards.map(function (d) { return tile("c", d, setup.deck.includes(d.id)); }).join("") + "</div></section>" +
+      '<section class="ts"><h2><span>' + r("{今日|きょう}の{天気|てんき}") + "</span></h2>" + '<p class="ts-note">' + r("{名人|めいじん}のとき") + "</p>" +
+        seg("w", [["", "おまかせ"]].concat(DENTOME.luck.weather.map(function (w) { return [w.id, w.name]; })), setup.weather) + "</section>" +
+      '<section class="ts"><h2><span>' + r("はじめる{工房|こうぼう}") + "</span></h2>" + seg("s", START_NAMES.map(function (n, i) { return [i, n]; }), setup.startAt) + "</section>" +
+      '<button class="big main" data-pick="done" type="button">' + r("{決定|けってい}してもどる") + "</button>" +
+      '<button class="link" data-pick="clear" type="button">' + r("ぜんぶ{元|もと}にもどす") + "</button>";
+    screen.scrollTop = top;
+  }
+
   // ---------- タイトル ----------
   let resetShown = false;     // ?reset で記録を消したお知らせは、最初のタイトルで1回だけ出す
   async function title(flow) {
@@ -146,9 +211,11 @@
       (my.trips ? '<p class="record">' + coinTag(my.coins) + "</p>" : "") +
       '<button class="big main" data-pick="random" type="button">' + r("ランダムに{旅|たび}に{出|で}る") + "</button>" +
       '<button class="big" data-pick="select" type="button">' + r("{行|い}き{先|さき}を{選|えら}ぶ") + "</button>" +
-      '<button class="big" data-pick="collection" type="button">コレクション' + (canCollect() ? '<span class="new">' + r("{集|あつ}められるよ") + "</span>" : "") + "</button>", "choose");
+      '<button class="big" data-pick="collection" type="button">コレクション' + (canCollect() ? '<span class="new">' + r("{集|あつ}められるよ") + "</span>" : "") + "</button>" +
+      (TEST ? '<button class="big test-btn" data-pick="setup" type="button">' + r("テスト：{持|も}ち{物|もの}と{始|はじ}め{方|かた}") + "<small>" + r(setupSummary()) + "</small></button>" : ""), "choose");
     const b = await waitPick(flow);
     S.play("tap");
+    if (b.dataset.pick === "setup") return run(testSetup);
     if (b.dataset.pick.startsWith("rank-")) {
       my.rank = Number(b.dataset.pick.slice(5));
       SAVE.commit();
@@ -183,6 +250,7 @@
     await flyTo(flow, city, !cityId);
 
     const t = E.createTrip(city.id, my.owned, my.rank);
+    if (TEST && setupUsed()) E.applySetup(t, setup);     // テスト用：自分で決めた持ち物と始め方
     if (E.has(t, "weather")) await weatherRoulette(flow, t, city);
     for (;;) {
       await workshop(flow, t, city);
@@ -573,7 +641,7 @@
   function weatherArt(w, cls) { return art("luck-weather-" + w.id, "weather " + w.id + " " + (cls || "")); }
 
   async function weatherRoulette(flow, t, city) {
-    const list = DENTOME.luck.weather, w = E.chooseWeather(t);
+    const list = DENTOME.luck.weather, w = t.weather || E.chooseWeather(t);    // テストで天気を決めていたら、その天気で止まる
     place.innerHTML = r(city.name) + "<small>" + r("{今日|きょう}の{天気|てんき}") + "</small>";
     show(
       '<h1 class="heading">' + r("{今日|きょう}の{天気|てんき}は？") + "</h1>" +
