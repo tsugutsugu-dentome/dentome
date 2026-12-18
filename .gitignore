@@ -9,4 +9,11 @@
 !/js/
 !/data/
 !/assets/
+# 例外：バランス調整とデータ点検の道具（tools/README.md）。テストプレイのあとに難しさを調整し直すために残す（2026年12月18日 ユーザーが決めた）。
+# tools/ のほかのファイル（Mac の音の道具など）は、今までどおり公開しない
+!/tools/
+/tools/*
+!/tools/README.md
+!/tools/check-data.js
+!/tools/balance-sim/
 .DS_Store
