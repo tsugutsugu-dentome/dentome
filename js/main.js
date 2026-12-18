@@ -6,6 +6,10 @@
   const $ = function (id) { return document.getElementById(id); };
   const screen = $("screen"), place = $("place"), panel = $("panel");
   const E_PASS = "{合格|ごうかく}！";
+  // テスト用：URL の最後に ?test をつけると、福引きで金の玉（浪江町への招待状）が必ず出る。
+  // 金の玉は1回の旅で1つまでなので、2回目からはふつうの出やすさにもどる
+  const TEST = /[?&]test(=|&|$)/.test(location.search);
+  if (TEST) DENTOME.luck.fukubiki.balls.forEach(function (b) { if (b.prize.type === "bonusStage") b.weight = 1000000; });
   const TAP_GUARD = 250;   // 画面が変わった直後の、うっかり2度押しを無視する時間（ミリ秒）
 
   // ---------- 流れの管理 ----------
@@ -95,6 +99,7 @@
         }).join("") + "</span>" +
         '<span class="logo">伝toMe</span><span class="logo-yomi">でんとーみー</span>' +
         '<span class="title-sub">' + r("{工芸|こうげい}をめぐる{旅|たび}") + "</span>" +
+        (TEST ? '<span class="test-mode">' + r("テスト{中|ちゅう}：{福引|ふくび}きで{金|きん}の{玉|たま}が{必|かなら}ず{出|で}る") + "</span>" : "") +
         '<span class="title-go">タップしてスタート</span>' +
       "</button>", "title");
     await waitPick(flow);
