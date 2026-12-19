@@ -7,7 +7,9 @@ const ctx = { window: {}, Math, console };
 ctx.window.DENTOME = {}; ctx.DENTOME = ctx.window.DENTOME;
 vm.createContext(ctx);
 const html = fs.readFileSync(path.join(repo, 'index.html'), 'utf8');
-const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]);
+const scripts = [...html.matchAll(/<script src="([^"?]+)(?:\?[^"]*)?"/g)].map(m => m[1]);
+// ファイルの版（?v=）。全部そろっているか（古いファイルがブラウザに残って、まっ白になるのをふせぐため）
+const versions = new Set([...html.matchAll(/<(?:script src|link rel="stylesheet" href)="[^"]+?(?:\?v=([^"]*))?"/g)].map(m => m[1] || '（なし）'));
 for (const f of scripts.filter(s => s.startsWith('data/'))) vm.runInContext(fs.readFileSync(path.join(repo, f), 'utf8'), ctx, { filename: f });
 vm.runInContext(fs.readFileSync(path.join(repo, 'js/engine.js'), 'utf8'), ctx);
 const D = ctx.DENTOME, B = D.balance;
@@ -123,6 +125,7 @@ Object.keys(D.sounds).forEach(n => { if (!/^bgm/.test(n) && !synthNames.has(n)) 
 for (const m of cssSrc.matchAll(/url\("\.\.\/([^"]+)"\)/g)) if (!exists(m[1])) bad('CSS', '絵のファイルがない：' + m[1]);
 // --- index.html の読み込み ---
 scripts.forEach(s => { if (!exists(s)) bad('index.html', 'ファイルがない：' + s); });
+if (versions.size !== 1 || versions.has('（なし）')) bad('index.html', 'ファイルの版（?v=）がそろっていない：' + [...versions].join('、'));
 
 console.log('問題の数：', JSON.stringify(perCity));
 console.log('お宝', D.treasures.length, 'カード', D.cards.length, '工芸', D.crafts.length, 'コレクション', D.crafts.reduce((n, c) => n + c.collection.length, 0));
