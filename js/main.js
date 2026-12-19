@@ -27,6 +27,40 @@
   // 選べる段位の数（テスト中は全部）
   function openRanks() { return TEST ? B.ranks.length : E.openRanks(my.rankPasses); }
   if (my.rank >= openRanks()) my.rank = 0;
+
+  // ---------- 文字の見え方 ----------
+  // 学年に合わせて、文字の見え方だけを変える（問題や難しさは変えない）。右上の「もじ」でいつでも変えられる
+  // how = "kana"（ひらがなだけ）・"ruby"（漢字にふりがな）・"kanji"（ふりがななし）、big = 読む文字を大きくする
+  const GRADES = [
+    { id: "low", name: "1・2ねんせい", about: "ひらがなだけ・おおきい もじ", how: "kana", big: true },
+    { id: "mid", name: "3・4ねんせい", about: "ふりがな・おおきい もじ", how: "ruby", big: true },
+    { id: "high", name: "5・6ねんせい", about: "かんじに ふりがな", how: "ruby" },
+    { id: "jh", name: "ちゅうがくせい", about: "ふりがな なし", how: "kanji" }
+  ];
+  const GRADE_SAMPLE = "{伝統|でんとう}{工芸|こうげい}をめぐる{旅|たび}";    // 選ぶ画面の見本
+  function gradeOf(id) { return GRADES.find(function (g) { return g.id === id; }) || GRADES[2]; }   // まだ選んでいないときは、5・6年生（今までと同じ見え方）
+  // 文字の見え方ができる前から遊んでいた人には聞かずに、今までと同じ見え方にする（ふりがなをオフにしていたら中学生）
+  if (!my.grade && my.trips > 0) { my.grade = my.ruby ? "high" : "jh"; SAVE.commit(); }
+  function applyGrade() {
+    const g = gradeOf(my.grade);
+    document.body.classList.toggle("kana", g.how === "kana");
+    document.body.classList.toggle("no-ruby", g.how === "kanji");
+    document.body.classList.toggle("big-text", !!g.big);
+    my.ruby = g.how !== "kanji";
+  }
+  function setGrade(id) {
+    my.grade = gradeOf(id).id;
+    SAVE.commit();
+    applyGrade();
+  }
+  // 学年のボタン。それぞれの見え方で見本を出す。attr は押したときの印（data-pick など）
+  function gradeChoices(attr) {
+    return '<div class="grades">' + GRADES.map(function (g) {
+      return '<button class="grade' + (g.big ? " big-text" : "") + (g.id === my.grade ? " on" : "") + '" ' + attr + '="' + g.id + '" type="button" aria-pressed="' + (g.id === my.grade) + '">' +
+        "<b>" + g.name + "</b><small>" + g.about + "</small>" +
+        '<span class="grade-sample">' + DENTOME.text.fixed(GRADE_SAMPLE, g.how) + "</span></button>";
+    }).join("") + "</div>";
+  }
   const TAP_GUARD = 250;   // 画面が変わった直後の、うっかり2度押しを無視する時間（ミリ秒）
 
   // ---------- 流れの管理 ----------
@@ -189,6 +223,18 @@
     resetShown = true;
     await waitPick(flow);
     S.play("start");
+    run(my.grade ? choose : gradeFirst);
+  }
+
+  // はじめて遊ぶ人に、1回だけ学年を聞く。だれでも読めるように、ひらがなだけで書く
+  async function gradeFirst(flow) {
+    place.innerHTML = "";
+    show('<h1 class="heading">なんねんせい？<small>もじの みえかたを えらんでね</small></h1>' +
+      gradeChoices("data-pick") +
+      '<p class="grade-note">あとから みぎうえの「もじ」で かえられるよ</p>', "choose grade-first");
+    const b = await waitPick(flow);
+    S.play("tap");
+    setGrade(b.dataset.pick);
     run(choose);
   }
 
@@ -1166,16 +1212,13 @@
   }
 
   // ---------- 右上のボタン ----------
-  function applyRuby() {
-    document.body.classList.toggle("no-ruby", !my.ruby);
-    $("btn-ruby").setAttribute("aria-pressed", String(my.ruby));
+  // 文字の見え方を選ぶ板。設定と同じ板を使うので、見ている間は制限時間が止まる
+  function openMoji() {
+    panel.hidden = false;
+    panel.innerHTML = '<div class="sheet"><h2>もじの みえかた</h2>' + gradeChoices('data-do="grade" data-id') +
+      '<button class="big main" data-do="close" type="button">とじる</button></div>';
   }
-  $("btn-ruby").addEventListener("click", function () {
-    my.ruby = !my.ruby;
-    SAVE.commit();
-    applyRuby();
-    S.play("tap");
-  });
+  $("btn-moji").addEventListener("click", function () { S.play("tap"); openMoji(); });
 
   $("btn-panel").addEventListener("click", function () { S.play("tap"); openPanel(false); });
 
@@ -1205,13 +1248,14 @@
     if (act === "buy") return buy(b.dataset.id);
     if (act === "sound") { my.sound = !S.isOn(); S.setOn(my.sound); SAVE.commit(); openPanel(false); }
     if (act === "ask") openPanel(true);
+    if (act === "grade") { setGrade(b.dataset.id); panel.hidden = true; }
     if (act === "close" || act === "quit") panel.hidden = true;
     if (act === "quit") run(title);
     S.play("tap");
   });
 
   // ---------- 始まり ----------
-  applyRuby();
+  applyGrade();
   S.setOn(my.sound);
   S.setVolume(my.volume);
   document.addEventListener("click", S.unlock, true);                        // 最初のタップで音を使えるようにする
