@@ -31,7 +31,19 @@ body {
 /* ふりがな */
 ruby { ruby-align: center; }
 rt { font-size: 0.55em; font-weight: 500; letter-spacing: 0; }
-.no-ruby rt { display: none; }
+
+/* 文字の見え方（右上の「もじ」で、学年に合わせて選ぶ）
+   1・2年生 = .kana .big-text（ひらがなだけ・大きい文字）  3・4年生 = .big-text（ふりがな・大きい文字）
+   5・6年生 = 何もなし（ふりがな）  中学生 = .no-ruby（ふりがななし）
+   class="s" のふりがなは見本なので、設定に左右されない */
+/* 見え方の切りかえは、ほかの見た目の設定より強くする（!important）。「.gain > span」などに負けて、ひらがなが二重に出ないように */
+.kn { display: none !important; }              /* ひらがなだけの形（ふだんはかくしておく） */
+.kana ruby:not(.s) { display: none !important; }
+.kana .kn { display: inline !important; }
+.no-ruby ruby:not(.s) rt { display: none !important; }
+.kana w-b { display: inline-block; max-width: 100%; }   /* 言葉のかたまり：ひらがなだけのときは、かたまりの途中で行を変えない */
+:root { --fs: 1; --fs-big: 1.18; }             /* 読む文字の大きさの倍率（--fs-big が「大きい文字」） */
+.big-text { --fs: var(--fs-big); }
 
 button {
   font: inherit; color: inherit; border: 0; background: none; cursor: pointer;
@@ -60,6 +72,9 @@ button:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 2px
 }
 .place { flex: 1; min-width: 0; font-weight: 700; line-height: 1.7; white-space: nowrap; }
 .place small { margin-left: 8px; font-size: 13px; font-weight: 500; }
+/* ひらがなだけのときは名前が長くなるので、くわしい内容（こうぼう1 もん1/3 など）を2行目に出す */
+.kana .place { line-height: 1.3; }
+body.kana .topbar .place small { display: block; margin-left: 0; }
 .chip { min-height: 48px; padding: 0 12px; border-radius: 10px; border: 2px solid #4a5d88; font-size: 14px; font-weight: 700; }
 .chip[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--navy-deep); }
 .chip:active { transform: translateY(2px); filter: brightness(1.2); }
@@ -75,7 +90,7 @@ button:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 2px
 @keyframes enter { from { opacity: 0; transform: translateY(8px); } }
 
 .heading { font-family: var(--mincho); font-size: 30px; line-height: 1.7; color: var(--gold); text-align: center; }
-.heading small { display: block; font-family: "Hiragino Sans", sans-serif; font-size: 16px; color: var(--paper); font-weight: 500; }
+.heading small { display: block; font-family: "Hiragino Sans", sans-serif; font-size: calc(16px * var(--fs)); color: var(--paper); font-weight: 500; }
 
 .big {
   display: block; width: 100%; min-height: 68px; padding: 10px 16px; flex: none;
@@ -98,7 +113,7 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
 .title-icons img { width: 54px; height: 54px; }
 .logo { font-family: var(--mincho); font-weight: 700; font-size: 68px; line-height: 1.2; color: #ffdf8e; text-shadow: 0 3px 0 #7a5317, 0 0 26px rgba(10, 20, 48, 0.9); }
 .logo-yomi { font-size: 16px; text-shadow: 0 1px 6px #0a1430; }
-.title-sub { margin-top: 20px; font-size: 20px; line-height: 2; text-shadow: 0 1px 6px #0a1430, 0 0 14px #0a1430; }
+.title-sub { margin-top: 20px; font-size: calc(20px * var(--fs)); line-height: 2; text-shadow: 0 1px 6px #0a1430, 0 0 14px #0a1430; }
 .test-mode { margin-top: 10px; padding: 0 12px; border-radius: 8px; background: var(--ng); font-size: 15px; font-weight: 700; line-height: 1.9; }  /* ?test のときだけ出る */
 .title-go { margin-top: 56px; padding: 6px 28px; border-radius: 30px; background: rgba(10, 20, 48, 0.78); box-shadow: inset 0 0 0 2px var(--gold); font-size: 22px; line-height: 1.9; font-weight: 700; animation: breathe 1.4s ease-in-out infinite alternate; }
 @keyframes breathe { to { box-shadow: inset 0 0 0 2px var(--gold-light), 0 0 26px rgba(255, 217, 122, 0.8); transform: scale(1.04); } }
@@ -181,7 +196,7 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
 
 /* ほめ言葉 */
 .praise { position: absolute; left: 0; right: 0; bottom: 22%; z-index: 4; pointer-events: none; text-align: center; animation: praise 0.95s ease-out both; }
-.praise span {
+.praise > span {
   display: inline-block; padding: 0 34px 6px; background: url("../assets/brush.png") center / 100% 100%;
   font-family: var(--mincho); font-size: 46px; font-weight: 800; line-height: 1.75; color: #fff6dc; text-shadow: 0 3px 0 #5d0f0a;
 }
@@ -200,8 +215,8 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
   position: relative;
   background: var(--paper) url("../assets/washi.jpg") center / 100% 100%; color: var(--ink); border-radius: 10px; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
 }
-.paper p { max-width: 100%; overflow-wrap: anywhere; font-size: 18px; font-weight: 600; line-height: 1.95; text-wrap: pretty; word-break: auto-phrase; }
-.paper h3 { font-size: 20px; line-height: 1.7; }
+.paper p { max-width: 100%; overflow-wrap: anywhere; font-size: calc(18px * var(--fs)); font-weight: 600; line-height: 1.95; text-wrap: pretty; word-break: auto-phrase; }
+.paper h3 { font-size: calc(20px * var(--fs)); line-height: 1.7; }
 .paper.ok { box-shadow: inset 0 0 0 4px var(--ok), 0 4px 0 rgba(0, 0, 0, 0.35); }
 .paper.ok h3 { color: #1f6f44; }
 .paper.ng { box-shadow: inset 0 0 0 4px var(--ng), 0 4px 0 rgba(0, 0, 0, 0.35); }
@@ -212,7 +227,7 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
   min-height: 54px; padding: 4px 12px; border-radius: 12px;
   display: flex; align-items: center; justify-content: center;
   background: linear-gradient(#24396a, #16264a); box-shadow: 0 4px 0 #0a1226, inset 0 0 0 2px rgba(224, 179, 84, 0.6);
-  font-size: 18px; font-weight: 700; line-height: 1.8; text-wrap: pretty; word-break: auto-phrase;
+  font-size: calc(18px * var(--fs)); font-weight: 700; line-height: 1.8; text-wrap: pretty; word-break: auto-phrase;
 }
 .choice span { min-width: 0; overflow-wrap: anywhere; }
 .choice:active { transform: translateY(3px); box-shadow: 0 1px 0 #0a1226, inset 0 0 0 2px var(--gold); }
@@ -231,6 +246,8 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
 }
 .fuda small { font-size: 12px; line-height: 1.85; font-weight: 600; white-space: nowrap; }
 .fuda b { font-size: 16px; line-height: 1.7; white-space: nowrap; }
+.kana .fuda small { font-size: 11px; }        /* ひらがなだけだと長くなるので（ちょうばのおうえん・きほんてん+300）、1行におさめる */
+.kana .fuda b { font-size: 13.5px; }
 .fuda:active { transform: translateY(3px); filter: brightness(1.2); }
 .fuda.off { opacity: 0.45; }
 .fuda.empty { background: none; box-shadow: inset 0 0 0 2px rgba(247, 241, 227, 0.2); }
@@ -250,7 +267,7 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
 .banner { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; background: rgba(11, 20, 40, 0.72); animation: fade 0.15s; }
 .banner > div { position: relative; width: 100%; padding: 18px; text-align: center; background: var(--navy); border-block: 3px solid var(--gold); animation: slide 0.22s ease-out; }
 .banner h2 { font-family: var(--mincho); font-size: 32px; line-height: 1.8; color: var(--gold); }
-.banner p { font-size: 20px; line-height: 1.9; font-weight: 700; }
+.banner p { font-size: calc(20px * var(--fs)); line-height: 1.9; font-weight: 700; }
 /* ふすま：両側から閉まって、開くと次の場面 */
 .banner.door { background: none; overflow: hidden; animation: none; }
 .leaf { position: absolute; top: 0; bottom: 0; left: 0; width: 50.2%; background: url("../assets/fusuma.jpg") right center / cover; animation: shut 0.18s ease-in both; }
@@ -278,7 +295,8 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
 
 /* ---- 市場 ---- */
 .market { gap: 10px; background: url("../assets/noren.png") center -6px / 480px auto no-repeat, linear-gradient(#3b1a12, #1a1420 55%); padding-top: 22px; }
-.stall { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; }
+.stall { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; }
+#reroll { margin-left: auto; }      /* お宝が多くて1行に入らないときは、入れかえボタンを次の行の右に出す */
 /* 品を入れかえるボタン */
 .reroll { display: block; min-height: 52px; padding: 2px 12px; border-radius: 12px; text-align: center; background: linear-gradient(#2d4374, #1f3157); box-shadow: 0 4px 0 #0a1226, inset 0 0 0 2px var(--gold); }
 .reroll b { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 1.75; white-space: nowrap; }
@@ -304,11 +322,11 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
 .good > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .good b, .good em { display: block; font-style: normal; }
 .good em, .review p { word-break: auto-phrase; }
-.good b { font-size: 18px; line-height: 1.75; }
+.good b { font-size: calc(18px * var(--fs)); line-height: 1.75; }
 .good b, .good .tags { display: inline; }
 .good .tags { margin-left: 8px; line-height: 1.9; }
-.good .effect { font-size: 16px; line-height: 1.8; font-weight: 700; color: #8a2a20; }
-.good .fact { font-size: 14px; line-height: 1.8; color: #5b4a36; }
+.good .effect { font-size: calc(16px * var(--fs)); line-height: 1.8; font-weight: 700; color: #8a2a20; }
+.good .fact { font-size: calc(14px * var(--fs)); line-height: 1.8; color: #5b4a36; }
 .good.card { height: auto; overflow: visible; background: #e6ecf2; box-shadow: 0 5px 0 #7f8fa3; flex-direction: row; justify-content: flex-start; padding: 8px 12px 10px; }
 .good .set { margin-top: 4px; padding: 0 8px; border-radius: 8px; background: #a8372c; color: #fff; font-size: 14px; line-height: 2; font-weight: 700; }
 .tag { display: inline-block; margin-right: 6px; padding: 0 8px; border-radius: 8px; background: var(--navy); color: #fff; font-size: 13px; line-height: 1.9; }
@@ -337,15 +355,15 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
 .luck-card h2 { font-family: var(--mincho); font-size: 24px; line-height: 1.7; text-align: center; color: #8a2a20; }
 .luck-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 6px 12px; padding: 8px 0; }
 .luck-row + .luck-row { border-top: 2px dashed #c8b48c; }
-.luck-row small { display: block; font-size: 13px; line-height: 1.8; font-weight: 700; color: #6d5a44; }
-.luck-row b { display: block; font-size: 19px; line-height: 1.7; overflow-wrap: anywhere; }
-.luck-row div p { font-size: 15px; line-height: 1.8; font-weight: 700; color: #8a2a20; word-break: auto-phrase; }
+.luck-row small { display: block; font-size: calc(13px * var(--fs)); line-height: 1.8; font-weight: 700; color: #6d5a44; }
+.luck-row b { display: block; font-size: calc(19px * var(--fs)); line-height: 1.7; overflow-wrap: anywhere; }
+.luck-row div p { font-size: calc(15px * var(--fs)); line-height: 1.8; font-weight: 700; color: #8a2a20; word-break: auto-phrase; }
 .prize-pic { position: relative; width: 64px; height: 64px; }
 .prize-pic > img, .prize-pic > .art:first-child { display: block; width: 64px; height: 64px; }
 .prize-pic .badge { position: absolute; right: -8px; bottom: -6px; width: 28px; height: 28px; }
-.mame { grid-column: 1 / -1; padding: 6px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.62); font-size: 15px; line-height: 1.85; word-break: auto-phrase; }
-.mame > span { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 8px; background: var(--ok); color: #fff; font-size: 13px; font-weight: 700; line-height: 1.9; }
-.luck-next { margin-top: 4px; text-align: center; font-size: 14px; line-height: 2; color: #6d5a44; }
+.mame { grid-column: 1 / -1; padding: 6px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.62); font-size: calc(15px * var(--fs)); line-height: 1.85; word-break: auto-phrase; }
+.mame > span:not(.kn) { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 8px; background: var(--ok); color: #fff; font-size: 13px; font-weight: 700; line-height: 1.9; }
+.luck-next { margin-top: 4px; text-align: center; font-size: calc(14px * var(--fs)); line-height: 2; color: #6d5a44; }
 
 /* 福引きの玉（仮の絵）*/
 .ball { width: 34px; height: 34px; border-radius: 50%; box-shadow: inset -4px -5px 8px rgba(0, 0, 0, 0.28), 0 2px 4px rgba(0, 0, 0, 0.45); }
@@ -410,7 +428,7 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
 
 /* ---- ボーナスステージ（浪江町）：青磁の色で、落ち着いた雰囲気に ---- */
 .namie { background: linear-gradient(#1f3d40, #142629); }
-.namie-head { flex: none; text-align: center; font-family: var(--mincho); font-size: 20px; line-height: 1.8; color: #bfe3d6; }
+.namie-head { flex: none; text-align: center; font-family: var(--mincho); font-size: calc(20px * var(--fs)); line-height: 1.8; color: #bfe3d6; }
 .namie .paper { flex: 1; }
 .namie-next { flex: none; min-height: 68px; }
 .namie-next .mame { margin-bottom: 12px; }
@@ -540,6 +558,20 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
 .ts-opt { min-height: 44px; padding: 2px 4px; border-radius: 10px; background: var(--navy-light); font-size: 14px; font-weight: 700; line-height: 1.6; }
 .ts-opt.on { background: var(--gold); color: var(--navy-deep); }
 
+/* ---- 文字の見え方を選ぶ（はじめての画面と、右上の「もじ」）---- */
+.grades { flex: none; display: grid; gap: 10px; }
+.grade { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 12px; padding: 8px 14px 10px; border-radius: 14px; background: rgba(10, 20, 48, 0.85); box-shadow: inset 0 0 0 2px #4a5d88; text-align: left; --fs: 1; }
+.grade.big-text { --fs: var(--fs-big); }        /* 見本は、その学年の大きさで見せる */
+.grade b { font-size: 19px; line-height: 1.7; }
+.grade small { font-size: 13px; line-height: 1.6; color: #c9d2e6; }
+.grade-sample { grid-column: 1 / -1; margin-top: 4px; padding: 2px 10px; border-radius: 10px; background: var(--paper); color: var(--ink); font-size: calc(17px * var(--fs)); font-weight: 700; line-height: 1.9; text-align: center; }
+.grade.on { background: linear-gradient(#f3d07c, #d9a743); color: var(--navy-deep); box-shadow: 0 4px 0 #94702a, inset 0 2px 0 #ffeeb8; }
+.grade.on small { color: #4a3510; }
+.grade:active { transform: translateY(3px); }
+.grade-first { justify-content: center; }
+.grade-first .heading { margin-bottom: 0; }
+.grade-note { flex: none; text-align: center; font-size: 15px; line-height: 1.8; text-shadow: 0 1px 6px #0a1430; }
+
 /* ---- 段位を選ぶ（旅に出よう の画面）---- */
 .ranks { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .rank { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 72px; padding: 6px 4px; border-radius: 14px; background: rgba(10, 20, 48, 0.85); box-shadow: inset 0 0 0 2px #4a5d88; text-align: center; }
@@ -548,27 +580,29 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
 .rank.on { background: linear-gradient(#f3d07c, #d9a743); color: var(--navy-deep); box-shadow: 0 4px 0 #94702a, inset 0 2px 0 #ffeeb8; }
 .rank.on small { color: #4a3510; }
 button.rank:active { transform: translateY(3px); }
+.kana .rank b { font-size: 17px; }               /* ひらがなだけだと名前が長くなるので（しょくにん）、1行におさめる */
+.kana .rank small { font-size: 11px; }
 .rank.locked { background: rgba(10, 20, 48, 0.5); box-shadow: none; border: 2px dashed #4a5d88; color: #9aa6c2; }
 .rank.locked small { color: #9aa6c2; }
-.rank-about { flex: none; min-height: 52px; text-align: center; font-size: 15px; line-height: 1.75; word-break: auto-phrase; text-shadow: 0 1px 6px #0a1430; }
+.rank-about { flex: none; min-height: 52px; text-align: center; font-size: calc(15px * var(--fs)); line-height: 1.75; word-break: auto-phrase; text-shadow: 0 1px 6px #0a1430; }
 /* 新しい段位が開いたお知らせ（結果の画面）*/
 /* 金粉（#fx）より上に出して、新しいしくみの説明を読みやすくする */
 .rankup { position: relative; z-index: 8; flex: none; padding: 12px 16px 14px; border-radius: 14px; background: linear-gradient(#4a2a10, #2a1608); box-shadow: 0 0 0 3px var(--gold-light), 0 0 24px rgba(255, 217, 122, 0.5); text-align: center; animation: slam 0.3s 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 .rankup h2 { font-family: var(--mincho); font-size: 24px; line-height: 1.7; color: var(--gold-light); }
-.rankup-about { font-size: 15px; line-height: 1.8; }
+.rankup-about { font-size: calc(15px * var(--fs)); line-height: 1.8; }
 .rankup ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 6px 0 12px; padding: 0; list-style: none; text-align: left; }
-.rankup li { min-width: 0; padding: 4px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); font-size: 15px; line-height: 1.85; overflow-wrap: anywhere; }
-.rankup-note { margin-top: 8px; font-size: 13px; line-height: 1.7; color: #d8c9a8; }
+.rankup li { min-width: 0; padding: 4px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); font-size: calc(15px * var(--fs)); line-height: 1.85; overflow-wrap: anywhere; }
+.rankup-note { margin-top: 8px; font-size: calc(13px * var(--fs)); line-height: 1.7; color: #d8c9a8; }
 
 /* ---- 結果 ---- */
 .result { gap: 10px; padding-bottom: 0; }
 .final { text-align: center; font-size: 20px; line-height: 1.6; }
 .final b { font-size: 52px; line-height: 1.1; color: var(--gold-light); font-variant-numeric: tabular-nums; }
-.facts { text-align: center; font-size: 15px; line-height: 1.9; }
-.sub { margin-top: 10px; font-size: 18px; line-height: 1.9; }
-.perfect { padding: 20px 0; text-align: center; font-size: 20px; font-weight: 700; line-height: 1.9; color: var(--gold-light); }
+.facts { text-align: center; font-size: calc(15px * var(--fs)); line-height: 1.9; }
+.sub { margin-top: 10px; font-size: calc(18px * var(--fs)); line-height: 1.9; }
+.perfect { padding: 20px 0; text-align: center; font-size: calc(20px * var(--fs)); font-weight: 700; line-height: 1.9; color: var(--gold-light); }
 .review { flex: none; padding: 10px 16px 14px; border-radius: 12px; background: var(--paper); color: var(--ink); }
-.review p { font-size: 16px; line-height: 1.95; }
+.review p { font-size: calc(16px * var(--fs)); line-height: 1.95; }
 .review .q { font-weight: 700; }
 .review .you { color: #a23126; }
 .review .ans { color: #1f6f44; font-weight: 700; }
@@ -615,15 +649,15 @@ button.rank:active { transform: translateY(3px); }
 .detail { max-height: 100%; overflow-y: auto; gap: 10px !important; }
 .detail img { width: 150px; height: 150px; margin: 0 auto; padding: 10px; border-radius: 20px; background: var(--paper); }
 .detail:not(.have) #item-pic { filter: grayscale(1) opacity(0.75); }
-.detail .about { text-align: left; font-size: 16px; }
-.detail .gift { padding: 8px 12px; border-radius: 12px; background: var(--navy-deep); font-size: 16px; font-weight: 700; color: var(--gold-light); text-align: left; word-break: auto-phrase; }
+.detail .about { text-align: left; font-size: calc(16px * var(--fs)); }
+.detail .gift { padding: 8px 12px; border-radius: 12px; background: var(--navy-deep); font-size: calc(16px * var(--fs)); font-weight: 700; color: var(--gold-light); text-align: left; word-break: auto-phrase; }
 .detail .got { font-size: 22px; font-weight: 800; color: #ffb37a; }
 .detail .big { min-height: 56px; }
 
 /* ---- ミニゲーム ---- */
 .mini { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 16px; background: inherit; touch-action: none; animation: fade 0.15s; }
 .mini h2 { font-family: var(--mincho); font-size: 30px; line-height: 1.7; color: var(--gold-light); }
-.mini .how { min-height: 64px; font-size: 17px; font-weight: 700; line-height: 1.9; text-align: center; word-break: auto-phrase; }
+.mini .how { min-height: 64px; font-size: calc(17px * var(--fs)); font-weight: 700; line-height: 1.9; text-align: center; word-break: auto-phrase; }
 .wheel { width: min(46vw, 200px, 28vh); height: auto; animation: spin 0.9s linear infinite; }
 .mini.done .wheel { animation-play-state: paused; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -633,7 +667,7 @@ button.rank:active { transform: translateY(3px); }
 .gauge .z-gold { background: var(--gold-light); }
 #needle { position: absolute; top: -9px; bottom: -9px; width: 8px; margin-left: -4px; border-radius: 4px; background: #fff; box-shadow: 0 0 0 2px #1c1410; }
 .rates { display: flex; gap: 14px; font-weight: 800; line-height: 1.9; }
-.rates span { padding: 0 14px; border-radius: 10px; }
+.rates > span { padding: 0 14px; border-radius: 10px; }
 .rates .z-green { background: #2f8f5b; }
 .rates .z-gold { background: var(--gold-light); color: var(--ink); }
 .stop { pointer-events: none; }
@@ -646,6 +680,8 @@ button.rank:active { transform: translateY(3px); }
 .sheet { width: 100%; padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 14px; background: var(--navy); border-top: 3px solid var(--gold); border-radius: 18px 18px 0 0; }
 .sheet h2 { text-align: center; line-height: 1.8; }
 .sheet p { text-align: center; line-height: 1.9; }
+.sheet > p:not([class]) { font-size: calc(1em * var(--fs)); }
+.panel .sheet { max-height: 100%; overflow-y: auto; }
 .sheet .credit { font-size: 14px; color: #b9c3da; }
 .vol { display: flex; align-items: center; gap: 14px; min-height: 48px; line-height: 1.9; white-space: nowrap; }
 .vol input { flex: 1; min-width: 0; height: 48px; accent-color: var(--gold); }
@@ -653,12 +689,12 @@ button.rank:active { transform: translateY(3px); }
 /* Safariの枠が出ているiPhoneや、背の低いスマホでは、選択肢を2列にして1画面におさめる */
 @media (max-height: 790px) {
   .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .choice { font-size: 16px; min-height: 64px; padding: 4px 8px; }
+  .choice { font-size: calc(16px * var(--fs)); min-height: 64px; padding: 4px 8px; }
   .choice span { line-height: 1.7; }
   .shop { gap: 6px; padding-top: 6px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
   .paper { min-height: 92px; padding: 4px 14px 8px; }
-  .paper p { font-size: 17px; line-height: 1.8; }
-  .paper h3 { font-size: 18px; line-height: 1.5; }
+  .paper p { font-size: calc(17px * var(--fs)); line-height: 1.8; }
+  .paper h3 { font-size: calc(18px * var(--fs)); line-height: 1.5; }
   .logo { font-size: 58px; }
   .title-go { margin-top: 32px; }
 }
@@ -700,7 +736,7 @@ button.rank:active { transform: translateY(3px); }
   .big { min-height: 84px; font-size: 25px; }
   .big small { font-size: 18px; }
   .logo { font-size: 96px; }
-  .logo-yomi, .title-sub { font-size: 24px; }
+  .logo-yomi, .title-sub { font-size: calc(24px * var(--fs)); }
   .title-go { font-size: 28px; }
   .title-icons img { width: 78px; height: 78px; }
   .quota { height: 42px; } .quota p { font-size: 18px; } .quota b { font-size: 25px; }
@@ -711,36 +747,37 @@ button.rank:active { transform: translateY(3px); }
   .calc { font-size: 38px; } .point, .mult { min-width: 110px; }
   .step { height: 42px; font-size: 20px; } .step.lucky { font-size: 27px; }
   .gain { font-size: calc(54px + 18px * var(--big, 0)); }
-  .paper { padding: 12px 28px 16px; } .paper p { font-size: 25px; } .paper h3 { font-size: 27px; }
+  .paper { padding: 12px 28px 16px; } .paper p { font-size: calc(25px * var(--fs)); } .paper h3 { font-size: calc(27px * var(--fs)); }
   .stamp { width: 80px; height: 80px; font-size: 44px; } .banner .stamp { width: 116px; height: 116px; font-size: 38px; top: -62px; }
-  .choice { min-height: 74px; font-size: 24px; } .choices { gap: 13px; }
-  .fuda { height: 86px; } .fuda small { font-size: 16px; } .fuda b { font-size: 22px; }
-  .praise span { font-size: 68px; }
-  .banner h2 { font-size: 44px; } .banner p { font-size: 26px; }
+  .choice { min-height: 74px; font-size: calc(24px * var(--fs)); } .choices { gap: 13px; }
+  .fuda { height: 86px; } .fuda small { font-size: 16px; } .fuda b { font-size: 22px; } .kana .fuda small { font-size: 14.5px; } .kana .fuda b { font-size: 18.5px; }
+  .praise > span { font-size: 68px; }
+  .banner h2 { font-size: 44px; } .banner p { font-size: calc(26px * var(--fs)); }
   .slot { width: 62px; height: 62px; }
   .good { padding: 14px 18px; gap: 18px; } .good img { width: 92px; height: 92px; }
-  .good b { font-size: 24px; } .good .effect { font-size: 21px; } .good .fact { font-size: 18px; } .good .set, .tag { font-size: 17px; }
+  .good b { font-size: calc(24px * var(--fs)); } .good .effect { font-size: calc(21px * var(--fs)); } .good .fact { font-size: calc(18px * var(--fs)); } .good .set, .tag { font-size: 17px; }
   .market { background-size: 640px auto, auto; padding-top: 34px; }
   .reroll { padding: 6px 20px; } .reroll b { font-size: 20px; } .reroll small { font-size: 16px; }
-  .final b { font-size: 74px; } .facts { font-size: 20px; } .sub { font-size: 23px; } .review p { font-size: 21px; } .small { min-height: 62px; font-size: 20px; }
+  .final b { font-size: 74px; } .facts { font-size: calc(20px * var(--fs)); } .sub { font-size: calc(23px * var(--fs)); } .review p { font-size: calc(21px * var(--fs)); } .small { min-height: 62px; font-size: 20px; }
   .purse { margin: -16px -24px 0; padding: 10px 24px; }
-  .craft h2 { font-size: 26px; } .detail .about, .detail .gift { font-size: 20px; } .detail img { width: 210px; height: 210px; }
-  .mini h2 { font-size: 42px; } .mini .how { font-size: 23px; } .wheel { width: 280px; } .gauge { height: 64px; }
+  .craft h2 { font-size: 26px; } .detail .about, .detail .gift { font-size: calc(20px * var(--fs)); } .detail img { width: 210px; height: 210px; }
+  .mini h2 { font-size: 42px; } .mini .how { font-size: calc(23px * var(--fs)); } .wheel { width: 280px; } .gauge { height: 64px; }
   .fukubiki { background-size: 640px auto, auto; padding-top: 34px; }
   .ts-item img, .ts-item .icon-ph { width: 64px; height: 64px; } .ts-item span { font-size: 13px; } .ts h2 { font-size: 20px; } .ts-opt { font-size: 18px; min-height: 56px; }
-  .rank { min-height: 96px; } .rank b { font-size: 28px; } .rank small { font-size: 16px; } .rank-about { font-size: 20px; min-height: 70px; }
-  .rankup h2 { font-size: 32px; } .rankup-about, .rankup li { font-size: 20px; } .rankup-note { font-size: 17px; }
+  .grade b { font-size: 24px; } .grade small { font-size: 17px; } .grade-sample { font-size: calc(22px * var(--fs)); } .grade-note { font-size: 19px; }
+  .rank { min-height: 96px; } .rank b { font-size: 28px; } .rank small { font-size: 16px; } .kana .rank b { font-size: 26px; } .kana .rank small { font-size: 15px; } .rank-about { font-size: calc(20px * var(--fs)); min-height: 70px; }
+  .rankup h2 { font-size: 32px; } .rankup-about, .rankup li { font-size: calc(20px * var(--fs)); } .rankup-note { font-size: calc(17px * var(--fs)); }
   .sky-cell .weather { width: 120px; height: 120px; } .sky-cell b { font-size: 26px; } .sky { gap: 22px; }
   .weather-chip { width: 54px; } .weather-chip .weather { width: 42px; height: 42px; }
   .slot .w-badge { width: 26px; height: 26px; } .w-big .weather { width: 96px; height: 96px; }
   .gem-slot .gem { width: 150px; height: 150px; } .stone-tap { font-size: 26px; }
-  .namie-head { font-size: 26px; } .kiln { width: 280px; } .ware { width: 84px; height: 58px; } .wares { min-height: 62px; gap: 18px; }
+  .namie-head { font-size: calc(26px * var(--fs)); } .kiln { width: 280px; } .ware { width: 84px; height: 58px; } .wares { min-height: 62px; gap: 18px; }
   .mabo-pic { width: 92px; height: 92px; } .good .icon-ph { width: 92px; height: 92px; } .icon-ph.koma::after { font-size: 24px; }
   .garagara { width: 260px; } .tray { min-height: 52px; } .tray .ball { width: 46px; height: 46px; } .spins { font-size: 23px; } .spins b { font-size: 38px; }
   .luck { padding: 32px; } .luck-card { padding: 18px 26px 12px; } .luck-card h2 { font-size: 32px; }
-  .luck-row { grid-template-columns: 92px minmax(0, 1fr); gap: 8px 18px; } .luck-row b { font-size: 25px; } .luck-row small { font-size: 17px; } .luck-row div p, .mame { font-size: 19px; }
+  .luck-row { grid-template-columns: 92px minmax(0, 1fr); gap: 8px 18px; } .luck-row b { font-size: calc(25px * var(--fs)); } .luck-row small { font-size: calc(17px * var(--fs)); } .luck-row div p, .mame { font-size: calc(19px * var(--fs)); }
   .prize-pic, .prize-pic > img, .prize-pic > .art:first-child { width: 92px; height: 92px; } .prize-pic .badge { width: 36px; height: 36px; }
-  .mame > span { font-size: 16px; } .luck-next { font-size: 18px; }
+  .mame > span:not(.kn) { font-size: 16px; } .luck-next { font-size: calc(18px * var(--fs)); }
 }
 
 /* 端末で「動きを減らす」にしている人向け */

@@ -14,6 +14,7 @@ DENTOME.save = (function () {
     rankPasses: [0, 0, 0],  // 段位ごとの、親方の試験に合格した回数（次の段位が開くかどうかに使う）
     rankBest: [0, 0, 0],    // 段位ごとの最高スコア
     rankMigrated: false,    // 段位ができる前の記録を、段位に引きついだか
+    grade: "",       // 文字の見え方（"low"=1・2年生 "mid"=3・4年生 "high"=5・6年生 "jh"=中学生）。"" はまだ選んでいない
     ruby: true, sound: true, volume: 0.7
   };
 
