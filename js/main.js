@@ -1116,7 +1116,8 @@
   function linkList(kind) {
     return ((DENTOME.links || {})[kind] || []).filter(function (l) { return safeUrl(l.url) || DENTOME.linksPreview; });
   }
-  function safeUrl(u) { return /^https?:\/\/[^\s"'<>]+$/.test(u || "") ? u : ""; }
+  // 開いてよいアドレス：https:// から始まるもの、またはこのゲームの中のページ（shop.html#shop など）
+  function safeUrl(u) { return /^(https?:\/\/[^\s"'<>]+|[a-z0-9_-]+\.html(#[a-z0-9_-]+)?)$/i.test(u || "") ? u : ""; }
   function attr(s) { return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
   function linksBox() {
     if (gradeOf(my.grade).id !== "jh") return "";

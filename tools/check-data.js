@@ -9,7 +9,9 @@ vm.createContext(ctx);
 const html = fs.readFileSync(path.join(repo, 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script src="([^"?]+)(?:\?[^"]*)?"/g)].map(m => m[1]);
 // ファイルの版（?v=）。全部そろっているか（古いファイルがブラウザに残って、まっ白になるのをふせぐため）
-const versions = new Set([...html.matchAll(/<(?:script src|link rel="stylesheet" href)="[^"]+?(?:\?v=([^"]*))?"/g)].map(m => m[1] || '（なし）'));
+const versionsOf = h => [...h.matchAll(/<(?:script src|link rel="stylesheet" href)="[^"]+?(?:\?v=([^"]*))?"/g)].map(m => m[1] || '（なし）');
+const shopPath = path.join(repo, 'shop.html');
+const versions = new Set(versionsOf(html).concat(fs.existsSync(shopPath) ? versionsOf(fs.readFileSync(shopPath, 'utf8')) : []));
 for (const f of scripts.filter(s => s.startsWith('data/'))) vm.runInContext(fs.readFileSync(path.join(repo, f), 'utf8'), ctx, { filename: f });
 vm.runInContext(fs.readFileSync(path.join(repo, 'js/engine.js'), 'utf8'), ctx);
 const D = ctx.DENTOME, B = D.balance;
@@ -129,13 +131,14 @@ const LK = D.links || {};
   const w = 'リンク ' + kind + '[' + i + ']';
   if (!l.name) bad(w, 'name がない');
   textFields(w, l, ['name', 'about', 'site']);
-  if (l.url && !/^https?:\/\/[^\s"'<>]+$/.test(l.url)) bad(w, 'url の形がおかしい（https:// から書く）：' + l.url);
+  if (l.url && !/^(https?:\/\/[^\s"'<>]+|[a-z0-9_-]+\.html(#[a-z0-9_-]+)?)$/i.test(l.url)) bad(w, 'url の形がおかしい（https:// から書く。ゲームの中のページなら shop.html#shop の形）：' + l.url);
+  if (/^[a-z0-9_-]+\.html/i.test(l.url || '') && !exists(l.url.split('#')[0])) bad(w, 'ページのファイルがない：' + l.url);
   if (l.image && !exists(l.image)) bad(w, '絵のファイルがない：' + l.image);
 }));
 
 // --- index.html の読み込み ---
 scripts.forEach(s => { if (!exists(s)) bad('index.html', 'ファイルがない：' + s); });
-if (versions.size !== 1 || versions.has('（なし）')) bad('index.html', 'ファイルの版（?v=）がそろっていない：' + [...versions].join('、'));
+if (versions.size !== 1 || versions.has('（なし）')) bad('index.html・shop.html', 'ファイルの版（?v=）がそろっていない：' + [...versions].join('、'));
 
 console.log('問題の数：', JSON.stringify(perCity));
 console.log('お宝', D.treasures.length, 'カード', D.cards.length, '工芸', D.crafts.length, 'コレクション', D.crafts.reduce((n, c) => n + c.collection.length, 0));

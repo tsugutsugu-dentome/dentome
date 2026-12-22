@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex"><!-- 試験版の間は、Googleなどの検索に出さない -->
+  <title>工芸品のお店（見本）｜伝toMe</title>
+  <!-- 見本のお店。ゲームの結果の画面（学年が中学生以上の人）のボタンから開く。
+       本物のお店やワークショップにつなぐ許可が取れるまでの見本なので、買ったり申しこんだりはできない。
+       名前を書く場所やお金をはらう場所は作らない。工芸品の名前と絵は data/crafts.js（ゲームのコレクション）から出す -->
+  <style>
+    :root { --navy: #14213d; --deep: #0b1428; --gold: #e0b354; --gold-light: #ffd97a; --paper: #f7f1e3; --ink: #2a2018; --red: #a8372c; --mincho: "Hiragino Mincho ProN", "Noto Serif JP", serif; }
+    * { box-sizing: border-box; margin: 0; min-width: 0; }
+    html { scroll-padding-top: 70px; }
+    body { background: var(--deep); color: var(--paper); font: 16px/1.75 "Hiragino Sans", "Noto Sans JP", sans-serif; -webkit-text-size-adjust: 100%; }
+    a { color: var(--gold-light); }
+    button { font: inherit; border: 0; cursor: pointer; }
+    button:focus-visible, a:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 2px; }
+    .top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--deep); box-shadow: 0 2px 0 var(--gold); }
+    .top h1 { flex: 1; font-family: var(--mincho); font-size: 20px; line-height: 1.5; color: var(--gold); }
+    .mihon { padding: 0 10px; border-radius: 8px; background: var(--red); color: #fff; font-size: 14px; font-weight: 700; line-height: 1.9; white-space: nowrap; }
+    main { max-width: 760px; margin: 0 auto; padding: 16px 16px 40px; display: grid; gap: 22px; }
+    .notice { padding: 12px 14px; border-radius: 12px; background: #3a1712; box-shadow: inset 0 0 0 2px #e0745f; font-weight: 700; }
+    .notice small { display: block; font-weight: 500; color: #f1d6cf; }
+    nav { display: flex; gap: 10px; }
+    nav a { flex: 1; padding: 8px; border-radius: 12px; background: #1f3157; box-shadow: inset 0 0 0 2px rgba(224, 179, 84, 0.55); text-align: center; text-decoration: none; font-weight: 700; color: var(--paper); }
+    h2 { font-family: var(--mincho); font-size: 24px; line-height: 1.6; color: var(--gold); }
+    h2 small { margin-left: 8px; font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 14px; color: #c9d2e6; }
+    section { display: grid; gap: 12px; }
+    .paper { padding: 14px; border-radius: 14px; color: var(--ink); background: var(--paper) url("assets/washi.jpg") center / 100% 100%; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.4); }
+    .ws { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: start; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.4), inset 0 0 0 3px var(--gold); }
+    .ws img { width: 96px; height: 96px; border-radius: 12px; background: #e8dcc2; }
+    .ws h3 { font-size: 20px; line-height: 1.5; }
+    .ws dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 8px 0 12px; font-size: 14px; }
+    .ws dt { font-weight: 700; color: #6d5a44; }
+    .tag { display: inline-block; margin-bottom: 4px; padding: 0 8px; border-radius: 8px; background: var(--red); color: #fff; font-size: 13px; font-weight: 700; line-height: 1.9; }
+    .go { width: 100%; min-height: 48px; padding: 6px 14px; border-radius: 12px; background: linear-gradient(#f3d07c, #d9a743); color: var(--deep); font-weight: 700; box-shadow: 0 4px 0 #94702a; }
+    .go:active, .cart:active { transform: translateY(3px); }
+    .craft { display: grid; gap: 10px; }
+    .craft h3 { font-family: var(--mincho); font-size: 20px; line-height: 1.6; color: var(--gold-light); }
+    .craft h3 small { margin-left: 8px; font-family: "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 13px; color: #c9d2e6; }
+    .craft > p { font-size: 14px; color: #d5dcec; }
+    .items { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .item { display: grid; gap: 6px; align-content: start; padding: 10px; }
+    .item img { width: 100%; aspect-ratio: 1; border-radius: 10px; background: #e8dcc2; }
+    .item b { font-size: 15px; line-height: 1.5; }
+    .price { font-size: 13px; color: #6d5a44; }
+    .cart { min-height: 44px; border-radius: 10px; background: #1f3157; color: var(--paper); font-weight: 700; font-size: 14px; }
+    footer { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid #33456e; font-size: 14px; color: #b9c3da; text-align: center; }
+    .back { display: block; padding: 12px; border-radius: 12px; background: #1f3157; box-shadow: inset 0 0 0 2px rgba(224, 179, 84, 0.55); text-decoration: none; font-weight: 700; color: var(--paper); }
+    .dialog { position: fixed; inset: 0; z-index: 5; display: flex; align-items: flex-end; justify-content: center; background: rgba(5, 10, 22, 0.75); }
+    .dialog[hidden] { display: none; }
+    .dialog > div { width: 100%; max-width: 760px; display: grid; gap: 12px; padding: 20px 16px 28px; border-radius: 18px 18px 0 0; background: var(--navy); border-top: 3px solid var(--gold); text-align: center; }
+    .dialog h2 { font-size: 22px; }
+    @media (min-width: 700px) { body { font-size: 17px; } .ws { grid-template-columns: 140px minmax(0, 1fr); } .ws img { width: 140px; height: 140px; } }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  </style>
+</head>
+<body>
+  <header class="top"><h1>工芸品のお店</h1><span class="mihon">見本</span></header>
+  <main>
+    <p class="notice">これは見本のページです。ここでは、実際に買ったり申しこんだりすることはできません。
+      <small>ゲーム「伝toMe」で旅をしたあとに、工芸にふれる場所へつながるイメージを見せるためのページです。</small></p>
+    <nav><a href="#workshop">ワークショップ</a><a href="#shop">工芸品</a></nav>
+
+    <section id="workshop"><h2>ワークショップ<small>見本</small></h2><div id="ws-list"></div></section>
+    <section id="shop"><h2>工芸品<small>見本</small></h2><div id="shop-list" class="craft-list"></div></section>
+
+    <footer>
+      <a class="back" href="index.html">ゲームにもどる</a>
+      <p>ゲームから開いたときは、ゲームは前のタブにのこっています。</p>
+    </footer>
+  </main>
+
+  <div class="dialog" id="dialog" hidden role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <div><h2 id="dialog-title">見本のページです</h2><p id="dialog-text"></p><button class="go" id="dialog-close" type="button">とじる</button></div>
+  </div>
+
+  <script src="data/cities.js?v=20261222-2"></script>
+  <script src="data/crafts.js?v=20261222-2"></script>
+  <script src="js/text.js?v=20261222-2"></script>
+  <script>
+  {
+    const T = DENTOME.text, k = function (s) { return T.fixed(s, "kanji"); };   // ふりがなを外した形（中学生以上向け）
+    const city = function (id) { return DENTOME.cities.find(function (c) { return c.id === id; }) || {}; };
+    // 大堀相馬焼（ワークショップのメイン）を先に並べる
+    const crafts = DENTOME.crafts.slice().sort(function (a, b) { return (b.id === "obori-soma") - (a.id === "obori-soma"); });
+    const obori = DENTOME.crafts.find(function (c) { return c.id === "obori-soma"; });
+
+    document.getElementById("ws-list").innerHTML =
+      '<div class="paper ws"><img src="assets/item-obori-aohibi.png" alt=""><div>' +
+      '<span class="tag">' + k(city("namie").pref + city("namie").name) + '</span>' +
+      '<h3>' + k(obori.name) + 'のワークショップ</h3>' +
+      '<p>' + k(obori.description) + '</p>' +
+      '<dl><dt>内容</dt><dd>ここに体験の内容が入ります</dd><dt>日時・場所</dt><dd>ここに入ります</dd><dt>料金</dt><dd>ここに入ります</dd></dl>' +
+      '<button class="go" type="button" data-say="ws">申しこむ（見本）</button></div></div>';
+
+    document.getElementById("shop-list").innerHTML = crafts.map(function (c) {
+      const where = city(c.city);
+      return '<div class="craft"><h3>' + k(c.name) + '<small>' + k(where.pref + where.name) + '</small></h3>' +
+        '<p>' + k(c.description) + '</p><div class="items">' + c.collection.map(function (i) {
+          return '<div class="paper item"><img src="' + T.escape(i.image) + '" alt=""><b>' + k(i.name) + '</b>' +
+            '<span class="price">価格：ー（見本）</span>' +
+            '<button class="cart" type="button" data-say="shop">カートに入れる</button></div>';
+        }).join("") + '</div></div>';
+    }).join("");
+
+    // ボタンを押したら「見本のページです」と出す（買ったり申しこんだりはしない）
+    const dialog = document.getElementById("dialog"), text = document.getElementById("dialog-text"), close = document.getElementById("dialog-close");
+    let from = null;
+    document.addEventListener("click", function (e) {
+      const b = e.target.closest("[data-say]");
+      if (!b) return;
+      from = b;
+      text.textContent = b.dataset.say === "ws"
+        ? "このページは見本なので、ワークショップに申しこむことはできません。"
+        : "このページは見本なので、工芸品を買うことはできません。";
+      dialog.hidden = false;
+      close.focus();
+    });
+    function hide() { dialog.hidden = true; if (from) from.focus(); }
+    close.addEventListener("click", hide);
+    dialog.addEventListener("click", function (e) { if (e.target === dialog) hide(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !dialog.hidden) hide(); });
+
+    // ゲームのボタンから #workshop や #shop つきで開いたとき、その欄まで動かす
+    if (location.hash) { const t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+  }
+  </script>
+</body>
+</html>
