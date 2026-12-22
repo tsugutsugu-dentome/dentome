@@ -123,6 +123,16 @@ played.forEach(n => { if (!D.sounds[n]) bad('音', 'sounds.js にない名前で
 Object.keys(D.sounds).forEach(n => { if (!/^bgm/.test(n) && !synthNames.has(n)) bad('音', '仮の電子音がない：' + n); });
 // --- CSS の絵 ---
 for (const m of cssSrc.matchAll(/url\("\.\.\/([^"]+)"\)/g)) if (!exists(m[1])) bad('CSS', '絵のファイルがない：' + m[1]);
+// --- ワークショップと購入ページのリンク（data/links.js）---
+const LK = D.links || {};
+['workshop', 'shop'].forEach(kind => (LK[kind] || []).forEach((l, i) => {
+  const w = 'リンク ' + kind + '[' + i + ']';
+  if (!l.name) bad(w, 'name がない');
+  textFields(w, l, ['name', 'about', 'site']);
+  if (l.url && !/^https?:\/\/[^\s"'<>]+$/.test(l.url)) bad(w, 'url の形がおかしい（https:// から書く）：' + l.url);
+  if (l.image && !exists(l.image)) bad(w, '絵のファイルがない：' + l.image);
+}));
+
 // --- index.html の読み込み ---
 scripts.forEach(s => { if (!exists(s)) bad('index.html', 'ファイルがない：' + s); });
 if (versions.size !== 1 || versions.has('（なし）')) bad('index.html', 'ファイルの版（?v=）がそろっていない：' + [...versions].join('、'));
