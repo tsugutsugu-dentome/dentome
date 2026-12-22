@@ -35,7 +35,7 @@
     { id: "low", name: "1・2ねんせい", about: "ひらがなだけ・おおきい もじ", how: "kana", big: true },
     { id: "mid", name: "3・4ねんせい", about: "ふりがな・おおきい もじ", how: "ruby", big: true },
     { id: "high", name: "5・6ねんせい", about: "かんじに ふりがな", how: "ruby" },
-    { id: "jh", name: "ちゅうがくせい", about: "ふりがな なし", how: "kanji" }
+    { id: "jh", name: "ちゅうがくせい いじょう", about: "ふりがな なし", how: "kanji" }
   ];
   const GRADE_SAMPLE = "{伝統|でんとう}{工芸|こうげい}をめぐる{旅|たび}";    // 選ぶ画面の見本
   function gradeOf(id) { return GRADES.find(function (g) { return g.id === id; }) || GRADES[2]; }   // まだ選んでいないときは、5・6年生（今までと同じ見え方）
@@ -1091,6 +1091,7 @@
       (opened >= 0 ? rankUpBox(opened) : "") +
       '<p class="gaincoin" id="gaincoin"><img src="assets/coin.png" alt="">+<b id="coin-num">0</b><small>' + r("ぜんぶで " + num(my.coins) + "{枚|まい}") + "</small></p>" +
       '<div class="slots">' + slots(t) + "</div>" +
+      linksBox() +
       (t.mistakes.length
         ? '<h2 class="sub">' + r("まちがえた{問題|もんだい}のふりかえり") + "</h2>" + t.mistakes.map(review).join("")
         : '<p class="perfect">' + r("{全問|ぜんもん}{正解|せいかい}！ お{見事|みごと}！") + "</p>") +
@@ -1108,6 +1109,48 @@
     if (b.dataset.pick === "again") run(trip, info.cityId);
     else run(b.dataset.pick === "collection" ? collection : title);
   }
+
+  // ---------- ワークショップと購入ページ（中学生以上の人だけ） ----------
+  // data/links.js でリンクが入っているものだけを、学年が「中学生以上」の人に、旅の結果の画面で出す。
+  // DENTOME.linksPreview が true のときは、リンクがまだ空のものも「準備中」として出す（公開前の仮のページ用）
+  function linkList(kind) {
+    return ((DENTOME.links || {})[kind] || []).filter(function (l) { return safeUrl(l.url) || DENTOME.linksPreview; });
+  }
+  function safeUrl(u) { return /^https?:\/\/[^\s"'<>]+$/.test(u || "") ? u : ""; }
+  function attr(s) { return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
+  function linksBox() {
+    if (gradeOf(my.grade).id !== "jh") return "";
+    const ws = linkList("workshop"), shop = linkList("shop");
+    if (!ws.length && !shop.length) return "";
+    return '<section class="ext-links"><h2 class="ext-head">' + r("{工芸|こうげい}にふれてみよう") + "</h2>" +
+      ws.map(function (l, i) {
+        return '<button class="ext-card" data-ext="workshop-' + i + '" type="button">' + (l.image ? '<img src="' + attr(l.image) + '" alt="">' : "") +
+          "<span><em>ワークショップ</em><b>" + r(l.name) + "</b>" + (l.about ? "<small>" + r(l.about) + "</small>" : "") + "</span></button>";
+      }).join("") +
+      shop.map(function (l, i) {
+        return '<button class="ext-btn" data-ext="shop-' + i + '" type="button"><b>' + r(l.name) + "</b>" + (l.about ? "<small>" + r(l.about) + "</small>" : "") + "</button>";
+      }).join("") +
+      (ws.concat(shop).some(function (l) { return !safeUrl(l.url); }) ? '<p class="ext-note">' + r("{仮|かり}のページ：リンクは{準備中|じゅんびちゅう}です") + "</p>" : "") +
+      "</section>";
+  }
+  // ボタンを押したら「ゲームの外のページをひらきます」の板を出す。開くのは「ひらく」を押したときだけ
+  screen.addEventListener("click", function (e) {
+    const b = e.target.closest("[data-ext]");
+    if (!b) return;
+    const p = b.dataset.ext.split("-"), l = linkList(p[0])[Number(p[1])], url = l && safeUrl(l.url);
+    if (!l) return;
+    S.play("tap");
+    panel.hidden = false;
+    panel.innerHTML = '<div class="sheet"><h2>' + r("ゲームの{外|そと}のページをひらきます") + "</h2>" +
+      '<p class="ext-site">' + r(l.site || l.name) + "</p>" +
+      (url
+        ? '<p class="ext-small">' + r(p[0] === "shop"
+            ? "{中学生|ちゅうがくせい}・{高校生|こうこうせい}のみなさんは、お{買|か}い{物|もの}をするときは、おうちの{人|ひと}と{相談|そうだん}してね。"
+            : "{中学生|ちゅうがくせい}・{高校生|こうこうせい}のみなさんは、{申|もう}しこむときは、おうちの{人|ひと}と{相談|そうだん}してね。") + "</p>" +
+          '<a class="big main" href="' + attr(url) + '" target="_blank" rel="noopener" data-do="close">ひらく</a>'
+        : '<p class="ext-small">' + r("リンクは{準備中|じゅんびちゅう}です（{仮|かり}のページ）。") + "</p>") +
+      '<button class="big" data-do="close" type="button">もどる</button></div>';
+  });
 
   // 新しい段位が開いたお知らせ。新しく出てくるしくみを1行ずつ説明する
   function rankUpBox(i) {
