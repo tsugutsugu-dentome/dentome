@@ -5,13 +5,30 @@
 //   about = 名前の下に出す説明（なくてもよい）
 //   site  = 開くページの名前（押したあとの「ゲームの外のページをひらきます」の板に出す）
 //   image = 絵（なくてもよい。例 "assets/item-obori-aohibi.png"）
-//   url   = 開くページのアドレス（https:// から）
+//   url   = 開くページのアドレス（https:// から。このゲームの中のページなら "shop.html#shop" のような形でもよい）
 // 例：
 //   workshop: [
 //     { name: "〇〇のワークショップ", about: "〇〇を体験しよう", site: "〇〇のワークショップのページ", image: "assets/〇〇.png", url: "https://..." }
 //   ],
 window.DENTOME = window.DENTOME || {};
+// 本物のお店やワークショップにつなぐ許可が期限までに取れないので、今は見本のお店（shop.html）につなぐ（2026年12月22日）
 DENTOME.links = {
-  workshop: [],   // ワークショップ（いちばん目立つ札で出す）
-  shop: []        // 購入ページ
+  // ワークショップ（いちばん目立つ札で出す）
+  workshop: [
+    {
+      name: "{大堀相馬焼|おおぼりそうまやき}のワークショップ",
+      about: "{福島県|ふくしまけん}{浪江町|なみえまち}の{焼|や}き{物|もの}づくりにふれよう",
+      site: "{見本|みほん}のページ：{大堀相馬焼|おおぼりそうまやき}のワークショップ",
+      image: "assets/item-obori-aohibi.png",
+      url: "shop.html#workshop"
+    }
+  ],
+  // 購入ページ
+  shop: [
+    {
+      name: "{工芸品|こうげいひん}を{買|か}う",
+      site: "{見本|みほん}のページ：{工芸品|こうげいひん}のお{店|みせ}",
+      url: "shop.html#shop"
+    }
+  ]
 };
