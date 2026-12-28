@@ -893,9 +893,6 @@ body { background: var(--sky) url("../assets/bg-day-wide.jpg") center bottom / c
 .home-map button.pin:active { transform: translate(-50%, -17px); }
 .home-map .pin.can i { background: var(--ng); }
 .home-map .tap-hint { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 13px; font-weight: 700; color: #3d5a2a; text-shadow: 0 0 4px #fff, 0 0 8px #fff; pointer-events: none; }
-.home-chara { position: absolute; left: -4%; bottom: -3%; width: 30%; pointer-events: none; }
-.home-chara:not(.drawn) { display: none; }
-.home-chara img { display: block; width: 100%; height: auto; }
 .home-side { flex: none; display: flex; flex-direction: column; gap: 12px; }
 .home-side .heading { margin-bottom: 2px; }
 .home-btns { display: grid; gap: 12px; }
@@ -916,7 +913,7 @@ body { background: var(--sky) url("../assets/bg-day-wide.jpg") center bottom / c
 .screen.title { padding: 0; }
 
 /* ---- 町の画面（工房を選ぶ）と、工房の画面 ---- */
-.city, .workshop-screen { justify-content: flex-start; }
+.city, .workshop-screen, .equip-screen { justify-content: flex-start; }
 .ws-list { flex: none; display: grid; gap: 12px; }
 .ws-card {
   display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; column-gap: 12px; align-items: start;
@@ -1016,4 +1013,56 @@ body { background: var(--sky) url("../assets/bg-day-wide.jpg") center bottom / c
   #app.wide .search-results { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; }
   #app.wide :is(.zukan, .craft-page, .city-info) { padding: 20px max(40px, calc(50% - 480px)); }
   #app.wide .zk-items { grid-template-columns: repeat(3, minmax(0, 160px)); }
+}
+
+/* ---- マイキャラ・そうび ---- */
+:is(.choose, .result, .collection) .big.cream { background: var(--cream); color: var(--navy-ink); box-shadow: 0 5px 0 #b8954a, inset 0 0 0 3px var(--gold); }
+.big.cream small { color: #8a2a20; font-weight: 700; }
+.chara-box { position: relative; aspect-ratio: 2 / 3; }
+.chara-box .chara-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.chara-box .chara-ph { position: absolute; inset: 0; width: 100%; height: 100%; }
+.chara-box.art .chara-ph { display: none; }
+.chara-box .eq-on { position: absolute; height: auto; transform: translate(-50%, -50%); filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25)); pointer-events: none; }
+.chara-box .eq-on.flip { transform: translate(-50%, -50%) rotate(180deg); }
+.chara-box .eq-on.back { z-index: -1; }
+.chara-box > :not(.eq-on) { z-index: 0; }
+.chara-box { isolation: isolate; }
+/* ホームでは、キャラの絵が届いたときだけ出す（地図の左下） */
+.home-chara { position: absolute; left: -4%; bottom: -3%; width: 30%; pointer-events: none; }
+.home-chara:not(.art) { display: none; }
+.eq-stage { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px; border-radius: 18px; background: rgba(255, 250, 240, 0.92); color: var(--navy-ink); box-shadow: 0 0 0 3px var(--gold); }
+.eq-chara { width: 100%; max-height: 40vh; margin: 0 auto; }
+.eq-side { display: grid; gap: 8px; }
+.eq-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.eq-who { min-height: 44px; padding: 0 4px; border-radius: 12px; background: #fff; color: var(--navy-ink); font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: inset 0 0 0 2px #c9d2e6; }
+.eq-who.on { background: #1f3f78; color: #fff; box-shadow: none; }
+.eq-slots { font-weight: 700; line-height: 1.8; }
+.eq-slots b { font-size: 22px; color: #c47a00; }
+.eq-how { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.7; color: #7d8aa6; }
+.eq-how li::before { content: "○ "; }
+.eq-how li.done { color: var(--navy-ink); font-weight: 700; }
+.eq-how li.done::before { content: "● "; color: var(--ok); }
+.eq-msg { min-height: 1.5em; font-size: 14px; font-weight: 700; color: var(--ng); }
+.eq-wrap { flex: none; display: grid; gap: 12px; }
+.eq-craft { display: grid; gap: 8px; padding: 10px 12px 12px; border-radius: 18px; background: rgba(255, 250, 240, 0.92); color: var(--navy-ink); box-shadow: 0 0 0 3px var(--gold); }
+.eq-craft h2 { font-family: var(--mincho); font-size: 18px; line-height: 1.7; color: #8a2a20; }
+.eq-items { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.eq-item { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: 10px; padding: 6px 10px; border-radius: 14px; background: #fff; color: var(--navy-ink); text-align: left; box-shadow: inset 0 0 0 2px #e6d6b0, 0 3px 0 rgba(29, 47, 85, 0.15); }
+.eq-item img { grid-row: 1 / 3; width: 52px; height: 52px; }
+.eq-item b { font-size: 15px; line-height: 1.6; }
+.eq-item small { grid-column: 2; font-size: calc(12px * var(--fs)); line-height: 1.6; color: #5b6b8c; }
+.eq-item em { grid-column: 3; grid-row: 1 / 3; padding: 0 10px; border-radius: 999px; background: #1f3f78; color: #fff; font-style: normal; font-size: 13px; font-weight: 700; line-height: 2.2; white-space: nowrap; }
+.eq-item.on { background: #fff6d8; box-shadow: inset 0 0 0 3px #f4a823, 0 3px 0 rgba(29, 47, 85, 0.15); }
+.eq-item.on em { background: linear-gradient(#ffd36b, #f4a823); color: #3a2400; }
+.eq-item.locked { opacity: 0.55; }
+.eq-item.locked img { filter: brightness(0) opacity(0.4); }
+.eq-item.locked em { background: #8a94ab; }
+.equip-note { color: #9fe0b5 !important; }
+
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 560px) {
+  #app.wide .equip-screen { display: grid; grid-template-columns: minmax(0, 1fr); padding: 20px max(40px, calc(50% - 520px)); align-content: start; }
+  #app.wide .equip-screen .eq-wrap { grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.4fr); align-items: start; }
+  #app.wide .equip-screen .eq-stage { grid-row: 1 / 99; grid-template-columns: 1fr; position: sticky; top: 0; }
+  #app.wide .equip-screen .eq-chara { max-height: 46vh; }
+  #app.wide .equip-screen > .big, #app.wide .equip-screen > .link { max-width: 520px; width: 100%; justify-self: center; }
 }

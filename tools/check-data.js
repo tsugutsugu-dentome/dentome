@@ -136,6 +136,19 @@ const LK = D.links || {};
   if (l.image && !exists(l.image)) bad(w, '絵のファイルがない：' + l.image);
 }));
 
+// --- そうび（data/crafts.js の equip と data/equip.js）---
+const LOOK = D.equipLook || { parts: {} };
+D.crafts.forEach(c => c.collection.forEach(i => {
+  const where = 'そうび ' + i.id;
+  if (!i.equip) return bad(where, 'equip がない');
+  if (!LOOK.parts[i.equip.part]) bad(where, '場所がない：' + i.equip.part);
+  const e = i.equip.effect || {};
+  const ok = { craftMultAdd: 'add', multAdd: 'add', craftMult: 'mult', time: 'seconds' }[e.type];
+  if (!ok) bad(where, '効果の種類がおかしい：' + e.type);
+  else if (typeof e[ok] !== 'number') bad(where, ok + ' の数がない');
+}));
+if (!B.equipSlots || typeof B.equipSlots.base !== 'number') bad('balance', 'equipSlots がない');
+
 // --- 協力してくれる工房（data/workshops.js）---
 (D.workshops || []).forEach(w => {
   const where = '工房 ' + w.id;

@@ -248,7 +248,7 @@
       '<div class="home-search"><label class="search-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>' +
         '<input id="search" type="search" placeholder="まち・こうぼう・しなものを さがす" autocomplete="off" enterkeyhint="search" aria-label="さがす"></label>' +
         '<div class="search-results" id="search-results"></div></div>' +
-      '<div class="home-map">' + mapHtml(true) + art("chara-" + (my.chara || "boy"), "home-chara") +
+      '<div class="home-map">' + mapHtml(true) + charaHtml("home-chara") +
         '<p class="tap-hint">' + r("{町|まち}をタップしても{行|い}けるよ") + "</p></div>" +
       '<div class="home-side">' +
       '<h1 class="heading">' + r("{旅|たび}に{出|で}よう") + "</h1>" +
@@ -266,6 +266,7 @@
       '<button class="big main" data-pick="random" type="button">' + r("ランダムに{旅|たび}に{出|で}る") + "</button>" +
       '<button class="big" data-pick="select" type="button">' + r("{行|い}き{先|さき}を{選|えら}ぶ") + "</button>" +
       '<button class="big green" data-pick="collection" type="button">コレクション' + (canCollect() ? '<span class="new">' + r("{集|あつ}められるよ") + "</span>" : "") + "</button>" +
+      '<button class="big cream" data-pick="equip" type="button">' + r("マイキャラ・そうび") + "<small>" + r("そうび " + activeEquip().length + "/" + equipSlots()) + "</small></button>" +
       '<button class="big purple" data-pick="zukan" type="button">' + r("{詳|くわ}しく{伝統|でんとう}{工芸|こうげい}を{調|しら}べる") + "</button>" +
       (TEST ? '<button class="big test-btn" data-pick="setup" type="button">' + r("テスト：{持|も}ち{物|もの}と{始|はじ}め{方|かた}") + "<small>" + r(setupSummary()) + "</small></button>" : "") +
       "</div>" +
@@ -278,6 +279,7 @@
     S.play("tap");
     if (b.dataset.pick === "setup") return run(testSetup);
     if (b.dataset.pick === "zukan") return run(zukan);
+    if (b.dataset.pick === "equip") return run(equipScreen);
     if (b.dataset.pick.startsWith("go-")) return goFound(b.dataset.pick);
     if (b.dataset.pick.startsWith("city-")) return run(cityScreen, b.dataset.pick.slice(5));
     if (b.dataset.pick.startsWith("rank-")) {
@@ -300,6 +302,124 @@
     const b = await waitPick(flow);
     S.play("tap");
     if (b.dataset.pick === "back") run(choose); else run(cityScreen, b.dataset.pick);
+  }
+
+  // ---------- マイキャラ・そうび ----------
+  // コレクションで集めた品物を、キャラの頭・顔・首・手などにそうびする。そうびした品の工芸の問題で点数がアップ
+  function itemInfo(id) {
+    const craft = DENTOME.crafts.find(function (c) { return c.collection.some(function (i) { return i.id === id; }); });
+    return craft ? { craft: craft, item: craft.collection.find(function (i) { return i.id === id; }) } : null;
+  }
+  function allOwned() { return DENTOME.crafts.every(function (c) { return c.collection.every(function (i) { return my.owned.includes(i.id); }); }); }
+  // そうびできる数：はじめ1。段位が開くたびに+1。コレクションを全部集めると+1
+  function equipSlots() {
+    const k = B.equipSlots;
+    return k.base + (openRanks() - 1) * k.perRank + (allOwned() ? k.allCollected : 0);
+  }
+  // 今そうびしているもの（持っている品だけ・同じ場所には1つ・できる数まで）
+  function activeEquip() {
+    const used = {};
+    return (my.equip || []).filter(function (id) {
+      const x = itemInfo(id);
+      if (!x || !x.item.equip || !my.owned.includes(id) || used[x.item.equip.part]) return false;
+      used[x.item.equip.part] = true;
+      return true;
+    }).slice(0, equipSlots());
+  }
+  function equipText(i, craft) {
+    const e = i.equip.effect;
+    return e.type === "craftMultAdd" ? craft.name + "の{問題|もんだい}で {倍率|ばいりつ}+" + e.add
+      : e.type === "craftMult" ? craft.name + "の{問題|もんだい}で {点数|てんすう}×" + e.mult
+      : e.type === "multAdd" ? "どの{問題|もんだい}でも {倍率|ばいりつ}+" + e.add
+      : "{制限時間|せいげんじかん}+" + e.seconds + "{秒|びょう}";
+  }
+  // キャラの絵と、そうびした品物。キャラの絵が届くまでは、仮の絵（かんたんな形）を出す
+  function charaHtml(cls) {
+    const look = DENTOME.equipLook, who = my.chara === "girl" ? "girl" : "boy";
+    const items = activeEquip().map(function (id) {
+      const x = itemInfo(id), part = x.item.equip.part;
+      const p = Object.assign({}, look.parts[part], (look.chara[who] || {})[part] || {});
+      return '<img class="eq-on' + (p.back ? " back" : "") + (look.flip.includes(id) ? " flip" : "") + '" src="' + attr(x.item.image) + '" alt="" style="left:' + p.x + "%;top:" + p.y + "%;width:" + p.w + '%">';
+    }).join("");
+    return '<div class="chara-box ' + (cls || "") + ' ' + who + '">' +
+      '<img class="chara-img" src="assets/chara-' + who + '.png" alt="" onload="this.parentNode.classList.add(\'art\')" onerror="this.remove()">' +
+      charaPlaceholder(who) + items + "</div>";
+  }
+  function charaPlaceholder(who) {
+    const cloth = who === "girl" ? "#6fbf73" : "#1f3f78", hair = who === "girl" ? "#8a5a2b" : "#2a2018";
+    return '<svg class="chara-ph" viewBox="0 0 100 150" aria-hidden="true">' +
+      '<rect x="38" y="100" width="9" height="40" rx="4" fill="#3b3b4f"/><rect x="53" y="100" width="9" height="40" rx="4" fill="#3b3b4f"/>' +
+      '<ellipse cx="42" cy="141" rx="8" ry="4" fill="#fff"/><ellipse cx="58" cy="141" rx="8" ry="4" fill="#fff"/>' +
+      '<rect x="16" y="44" width="12" height="40" rx="6" fill="' + cloth + '"/><rect x="72" y="44" width="12" height="40" rx="6" fill="' + cloth + '"/>' +
+      '<circle cx="22" cy="86" r="6" fill="#f5d6b8"/><circle cx="78" cy="86" r="6" fill="#f5d6b8"/>' +
+      '<rect x="29" y="38" width="42" height="68" rx="13" fill="' + cloth + '"/><path d="M42 38 L50 56 L58 38 Z" fill="#fff"/>' +
+      '<circle cx="50" cy="24" r="15" fill="#f5d6b8"/>' +
+      (who === "girl" ? '<path d="M35 22 Q50 2 65 22 Q60 12 50 12 Q40 12 35 22 Z" fill="' + hair + '"/><circle cx="70" cy="18" r="6" fill="' + hair + '"/>'
+        : '<path d="M35 22 Q50 4 65 22 Q58 14 50 14 Q42 14 35 22 Z" fill="' + hair + '"/>') +
+      '<circle cx="44" cy="26" r="1.8" fill="#2a2018"/><circle cx="56" cy="26" r="1.8" fill="#2a2018"/>' +
+      '<path d="M45 31 Q50 35 55 31" stroke="#2a2018" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
+  }
+
+  async function equipScreen(flow) {
+    S.bgm("bgmTitle");
+    place.innerHTML = r("マイキャラ・そうび");
+    show(
+      '<h1 class="heading">' + r("マイキャラ・そうび") + "<small>" + r("そうびした{品物|しなもの}の{工芸|こうげい}の{問題|もんだい}で、{点数|てんすう}がアップ！") + "</small></h1>" +
+      '<div class="eq-wrap" id="eq-wrap"></div>' +
+      '<button class="big green" data-pick="collection" type="button">' + r("コレクションで{品物|しなもの}を{集|あつ}める") + "</button>" +
+      '<button class="link" data-pick="back" type="button">もどる</button>', "choose equip-screen wide");
+    paintEquip("");
+    // 品物とキャラのボタンは、続けて何回押してもよいように、ほかのボタンとは別に受けつける
+    $("eq-wrap").addEventListener("click", function (e) {
+      const c = e.target.closest("[data-chara]"), b = e.target.closest("[data-eq]");
+      if (c) { my.chara = c.dataset.chara; SAVE.commit(); S.play("tap"); return paintEquip(""); }
+      if (!b) return;
+      const id = b.dataset.eq, now = activeEquip(), part = itemInfo(id).item.equip.part;
+      let msg = "";
+      if (now.includes(id)) {
+        my.equip = now.filter(function (x) { return x !== id; });
+      } else {
+        const same = now.find(function (x) { return itemInfo(x).item.equip.part === part; });
+        if (same) my.equip = now.map(function (x) { return x === same ? id : x; });      // 同じ場所のものと入れかえ
+        else if (now.length < equipSlots()) my.equip = now.concat(id);
+        else msg = "つけられるのは " + equipSlots() + "こまで。どれかをはずしてね";
+      }
+      SAVE.commit();
+      S.play(msg ? "wrong" : "collect");
+      paintEquip(msg);
+    });
+    const b = await waitPick(flow);
+    S.play("tap");
+    run(b.dataset.pick === "collection" ? collection : choose);
+  }
+  function paintEquip(msg) {
+    const wrap = $("eq-wrap"), top = screen.scrollTop, now = activeEquip(), k = B.equipSlots, open = openRanks();
+    const how = [
+      ["{最初|さいしょ}から", true, k.base],
+      ["{職人|しょくにん}の{段位|だんい}がひらく", open >= 2, k.perRank],
+      ["{名人|めいじん}の{段位|だんい}がひらく", open >= 3, k.perRank],
+      ["コレクションを{全部|ぜんぶ}{集|あつ}める", allOwned(), k.allCollected]
+    ];
+    wrap.innerHTML =
+      '<div class="eq-stage">' + charaHtml("eq-chara") +
+        '<div class="eq-side">' +
+          '<div class="eq-pick">' + ["boy", "girl"].map(function (w) {
+            return '<button class="eq-who' + ((my.chara === "girl" ? "girl" : "boy") === w ? " on" : "") + '" data-chara="' + w + '" type="button">' + r(DENTOME.equipLook.names[w]) + "</button>";
+          }).join("") + "</div>" +
+          '<p class="eq-slots">' + r("そうびできる{数|かず}") + " <b>" + now.length + " / " + equipSlots() + "</b></p>" +
+          '<ul class="eq-how">' + how.map(function (h) { return '<li class="' + (h[1] ? "done" : "") + '">' + r(h[0]) + " <b>+" + h[2] + "</b></li>"; }).join("") + "</ul>" +
+          '<p class="eq-msg" role="status">' + (msg ? r(msg) : "") + "</p>" +
+        "</div></div>" +
+      DENTOME.crafts.filter(isVisible).map(function (c) {
+        return '<section class="eq-craft"><h2>' + r(c.name) + '</h2><div class="eq-items">' + c.collection.map(function (i) {
+          const have = my.owned.includes(i.id), on = now.includes(i.id), part = DENTOME.equipLook.parts[i.equip.part].name;
+          return have
+            ? '<button class="eq-item' + (on ? " on" : "") + '" data-eq="' + i.id + '" type="button" aria-pressed="' + on + '"><img src="' + attr(i.image) + '" alt=""><b>' + r(i.name) + "</b>" +
+              "<small>" + r(part + "・" + equipText(i, c)) + "</small><em>" + r(on ? "つけている" : "つける") + "</em></button>"
+            : '<div class="eq-item locked"><img src="' + attr(i.image) + '" alt=""><b>' + r(i.name) + "</b><small>" + r(part + "・" + equipText(i, c)) + "</small><em>" + r("まだ{持|も}っていない") + "</em></div>";
+        }).join("") + "</div></section>";
+      }).join("");
+    screen.scrollTop = top;
   }
 
   // ---------- 検索と図鑑 ----------
@@ -535,7 +655,7 @@
     place.innerHTML = "";
     if (!ws) await flyTo(flow, city, !cityId);     // 工房から修行に入るときは、もう町にいるので飛ばない
 
-    const t = E.createTrip(city.id, my.owned, my.rank, ws);
+    const t = E.createTrip(city.id, my.owned, my.rank, Object.assign({ equip: activeEquip() }, ws || {}));
     if (TEST && setupUsed()) E.applySetup(t, setup);     // テスト用：自分で決めた持ち物と始め方
     if (E.has(t, "weather")) await weatherRoulette(flow, t, city);
     for (;;) {
@@ -820,7 +940,8 @@
           FX.goldRain(95, 26);
         }
       } else {
-        label = s.kind === "combo" ? s.combo + "{問|もん}{連続|れんぞく}"
+        label = s.kind === "equip" ? "そうび：" + s.name
+          : s.kind === "combo" ? s.combo + "{問|もん}{連続|れんぞく}"
           : s.kind === "set" ? DENTOME.tagNames[s.tag] + "そろい"
           : s.kind === "mini" ? DENTOME.minigames[t.cityId].name
           : s.kind === "card" ? "カード" : "{前|まえ}のまちがい";
@@ -1487,6 +1608,7 @@
       (justGot ? '<p class="got">' + r("{手|て}に{入|い}れた！") + "</p>" : "") +
       '<img id="item-pic" src="' + i.image + '" alt=""><h2>' + r(i.name) + "</h2>" +
       '<p class="about">' + r(craft.description) + "</p>" +
+      (i.equip ? '<p class="gift equip-note">' + r("そうび（" + DENTOME.equipLook.parts[i.equip.part].name + "）：" + equipText(i, craft)) + "</p>" : "") +
       '<p class="gift">' + r((have ? "" : "{集|あつ}めると…") + giftText(i.gift) + "。{倍率|ばいりつ}もいつも +" + B.collectMult + "。") + "</p>" +
       (have ? "" : lack > 0
         ? '<div class="big closed">' + r("あとコイン" + num(lack) + "{枚|まい}") + "</div>"

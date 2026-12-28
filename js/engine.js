@@ -68,6 +68,7 @@ DENTOME.engine = (function () {
       workshopId: opts.workshopId || null,   // 工房を選んで修行しているとき、その工房（data/workshops.js）
       craft: opts.craft || null,             // 出す問題の工芸（null なら、その町の問題ぜんぶ）
       lastStage: Math.min(LAST, Math.max(1, opts.stages || LAST + 1) - 1),   // 最後の工房（LAST なら親方の試験まで）
+      equip: equipItems(opts.equip),         // キャラにそうびした品物（コレクション）
       current: null
     };
     // 手札カードが使えない段位では、山札を持たない
@@ -108,6 +109,21 @@ DENTOME.engine = (function () {
     let n = 1;
     while (n < B.ranks.length && (passes[n - 1] || 0) >= B.rankUpPasses[n - 1]) n++;
     return n;
+  }
+
+  // ---------- そうび ----------
+  // ids（コレクションの品の id）から、そうびの力を持つ品を取り出す
+  function equipItems(ids) {
+    return (ids || []).map(function (id) {
+      const c = DENTOME.crafts.find(function (x) { return x.collection.some(function (i) { return i.id === id; }); });
+      const i = c && c.collection.find(function (x) { return x.id === id; });
+      return i && i.equip ? { id: id, craft: c.id, name: i.name, effect: i.equip.effect } : null;
+    }).filter(Boolean);
+  }
+  // 今の問題で力を出すそうび（工芸の問題でだけ効くものは、その工芸の問題のときだけ）
+  function equipNow(trip) {
+    const q = trip.current && trip.current.question;
+    return (trip.equip || []).filter(function (e) { return !/^craft/.test(e.effect.type) || (q && q.craft === e.craft); });
   }
 
   // ---------- コレクション ----------
@@ -207,7 +223,7 @@ DENTOME.engine = (function () {
     }
     const extra = trip.treasures.reduce(function (sec, t) {
       return sec + (t.data.effect.type === "timeAndMult" ? t.data.effect.seconds : 0);
-    }, 0);
+    }, 0) + (trip.equip || []).reduce(function (sec, e) { return sec + (e.effect.type === "time" ? e.effect.seconds : 0); }, 0);
     trip.workshopAsked++;
     trip.current = {
       question: q,
@@ -376,6 +392,13 @@ DENTOME.engine = (function () {
         steps.push({ kind: "treasure", index: index, op: "+", by: by, mult: mult });
       }
     });
+    // そうび（足すもの）
+    const worn = equipNow(trip);
+    worn.forEach(function (e) {
+      if (e.effect.type !== "craftMultAdd" && e.effect.type !== "multAdd") return;
+      mult += e.effect.add;
+      steps.push({ kind: "equip", name: e.name, op: "+", by: e.effect.add, mult: mult });
+    });
     trip.treasures.forEach(function (t, index) {
       for (let i = 0; i < triggerCount(trip, t); i++) {
         const by = boostMult(treasureMult(trip, t, seconds), weatherBoost(trip, t.data));
@@ -383,6 +406,12 @@ DENTOME.engine = (function () {
         mult *= by;
         steps.push({ kind: "treasure", index: index, op: "×", by: by, mult: mult });
       }
+    });
+    // そうび（かけるもの）
+    worn.forEach(function (e) {
+      if (e.effect.type !== "craftMult") return;
+      mult *= e.effect.mult;
+      steps.push({ kind: "equip", name: e.name, op: "×", by: e.effect.mult, mult: mult });
     });
     const set = tagSet(trip);
     if (set) { mult *= B.tagSetMult; steps.push({ kind: "set", tag: set, op: "×", by: B.tagSetMult, mult: mult }); }
@@ -637,6 +666,7 @@ DENTOME.engine = (function () {
     bossCanceled: bossCanceled, namieQuestions: namieQuestions, fireKiln: fireKiln, maboroshi: maboroshi, swapTreasure: swapTreasure,
     createTrip: createTrip, nextQuestion: nextQuestion, answer: answer, preview: preview,
     coins: coins, isMini: isMini, createMini: createMini, finishMini: finishMini,
+    equipItems: equipItems,
     canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, isExam: isExam, isFinal: isFinal, passedExam: passedExam,
     goNextWorkshop: goNextWorkshop, marketOffer: marketOffer, rerollCost: rerollCost, reroll: reroll, wouldSet: wouldSet, take: take
   };

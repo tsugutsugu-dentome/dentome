@@ -73,6 +73,8 @@ DENTOME.balance = {
   miniLimit: 10,                      // 何秒で時間切れになるか
 
   // --- コレクション ---
+  // そうびできる数：はじめ base。開いた段位1つにつき perRank ふえる。コレクションを全部集めると allCollected ふえる
+  equipSlots: { base: 1, perRank: 1, allCollected: 1 },
   collectMult: 0.07,                  // 集めた工芸品1つにつき、倍率に足す数（18個全部で +1.26）
 
   // --- コイン ---
