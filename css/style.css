@@ -805,3 +805,112 @@ button.rank:active { transform: translateY(3px); }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* =========================================================
+   明るい見た目（2026年12月 第2弾）。今の見た目：見本の絵 ＝ 4：6
+   - 旅の外の画面（タイトル・ホーム・行き先・結果・コレクション）は、昼の空の明るい画面
+   - 旅の中の画面（工房・市場・浪江町など）は、今までの和の見た目をのこして、ボタンだけ明るくする
+   - 背景の絵 assets/bg-day-*.jpg は仮（notes/make_bg.py で作った）。本物の絵が届いたら差しかえる
+   ========================================================= */
+:root { --sky: #bfe6f8; --cream: #fffaf0; --navy-ink: #1d2f55; --blue: #2f7fd8; }
+body { background: var(--sky) url("../assets/bg-day-wide.jpg") center bottom / cover no-repeat; color: var(--paper); }
+#app { box-shadow: 0 0 40px rgba(20, 50, 100, 0.35); }
+
+/* 上の帯：クリーム色に紺のボタン */
+.topbar { background: var(--cream); color: var(--navy-ink); box-shadow: 0 3px 0 var(--gold); }
+.chip { border: 0; border-radius: 999px; background: #1f3f78; color: #fff; box-shadow: 0 3px 0 #11264d; }
+.chip:active { box-shadow: 0 1px 0 #11264d; }
+
+/* 旅の外の画面：昼の空 */
+.title-tap, .choose, .fly, .result, .collection { background: var(--sky) url("../assets/bg-day-tall.jpg") center bottom / cover no-repeat; color: var(--navy-ink); }
+:is(.choose, .fly, .result, .collection) .heading {
+  align-self: center; display: table; margin-left: auto; margin-right: auto; padding: 0 26px; border-radius: 20px;
+  background: var(--cream); box-shadow: 0 0 0 3px var(--gold), 0 5px 0 rgba(29, 47, 85, 0.25); color: var(--navy-ink);
+}
+:is(.choose, .fly, .result, .collection) .heading small { color: #4b5d82; }
+.choose.grade-first .heading { display: block; }
+
+/* ボタン：青・みどり・むらさき。いちばん大事なボタンは金 */
+:is(.choose, .result, .collection) .big { background: linear-gradient(#5aa9f2, #2f7fd8); color: #fff; box-shadow: 0 5px 0 #1d5fae, inset 0 0 0 2px rgba(255, 255, 255, 0.55); }
+:is(.choose, .result, .collection) .big.main { background: linear-gradient(#ffd36b, #f4a823); color: #3a2400; box-shadow: 0 5px 0 #b8760f, inset 0 2px 0 #ffeec2; }
+:is(.choose, .result, .collection) .big.green { background: linear-gradient(#72d08d, #36a35a); box-shadow: 0 5px 0 #237a40, inset 0 0 0 2px rgba(255, 255, 255, 0.5); }
+:is(.choose, .result, .collection) .big.purple { background: linear-gradient(#ad94ea, #7a5bc8); box-shadow: 0 5px 0 #553a9c, inset 0 0 0 2px rgba(255, 255, 255, 0.5); }
+:is(.choose, .result, .collection) button.big:active { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); }
+:is(.choose, .result, .collection) .big.closed { background: rgba(255, 255, 255, 0.55); border: 2px dashed #7d94bd; box-shadow: none; color: #5d6f92; }
+:is(.choose, .result, .collection) .test-btn { background: linear-gradient(#c2483c, #8f2c22); box-shadow: 0 5px 0 #6a221b; color: #fff; }
+:is(.choose, .result, .collection) .link { color: var(--navy-ink); }
+
+/* 段位の札・学年の札：クリーム色の札 */
+.choose .rank, .choose .grade { background: var(--cream); color: var(--navy-ink); box-shadow: inset 0 0 0 2px var(--gold), 0 4px 0 rgba(29, 47, 85, 0.2); }
+.choose .rank small, .choose .grade small { color: #5b6b8c; }
+.choose .rank.on, .choose .grade.on { background: linear-gradient(#ffd36b, #f4a823); color: #3a2400; box-shadow: 0 4px 0 #b8760f, inset 0 2px 0 #ffeec2; }
+.choose .rank.on small, .choose .grade.on small { color: #5a3a08; }
+.choose .rank.locked { background: rgba(255, 255, 255, 0.5); border: 2px dashed #8fa3c8; box-shadow: none; color: #6b7a99; }
+.choose .rank.locked small { color: #6b7a99; }
+.choose .rank-about, .choose .grade-note { color: var(--navy-ink); text-shadow: 0 0 6px #fff, 0 0 12px #fff; }
+.choose .rank-about { padding: 4px 12px; border-radius: 14px; background: rgba(255, 250, 240, 0.85); }
+:is(.choose, .result) .record b { color: #c47a00; }
+:is(.choose, .result, .collection) .coins { color: var(--navy-ink); }
+
+/* タイトル */
+.title .logo { color: #ffd45e; text-shadow: 0 3px 0 #7a5317, 2px 0 0 #7a5317, -2px 0 0 #7a5317, 0 -2px 0 #7a5317, 0 7px 0 rgba(29, 47, 85, 0.35); }
+.title .logo-yomi, .title .title-sub { color: var(--navy-ink); text-shadow: 0 0 8px #fff, 0 0 14px #fff; }
+.title .title-go { background: #1f3f78; color: #fff; box-shadow: 0 5px 0 #11264d, inset 0 0 0 2px var(--gold); }
+@keyframes breathe { to { box-shadow: 0 5px 0 #11264d, inset 0 0 0 2px var(--gold-light), 0 0 26px rgba(255, 217, 122, 0.9); transform: scale(1.04); } }
+.title .test-mode, .title .ext-tag { color: #fff; }
+
+/* 行き先・天気のルーレット */
+.fly .map { border: 4px solid #fff; box-shadow: 0 6px 0 rgba(29, 47, 85, 0.25); }
+.fly .sky-cell { color: var(--paper); }
+
+/* 結果 */
+.result .final b { color: #ffc23d; text-shadow: 0 4px 0 #8a5410, 0 0 18px rgba(255, 255, 255, 0.9); }
+.result .newbest { color: #d9541e; }
+.result .perfect { color: #c47a00; }
+.result .facts, .result .sub, .result .gaincoin { text-shadow: 0 0 6px #fff, 0 0 12px #fff; }
+.result .rankup, .result .ext-links { color: var(--paper); }
+.result .again { background: rgba(255, 250, 240, 0.94); box-shadow: 0 -6px 14px rgba(29, 47, 85, 0.2); }
+.result .small { background: #1f3f78; color: #fff; box-shadow: 0 3px 0 #11264d; }
+
+/* コレクション */
+.collection .purse { background: var(--cream); color: var(--navy-ink); box-shadow: 0 3px 0 var(--gold); }
+.collection .purse b { color: #c47a00; }
+.collection .craft h2 { color: #8a2a20; text-shadow: 0 0 6px #fff, 0 0 12px #fff; }
+.collection .craft.secret { border-color: #8fa3c8; background: rgba(255, 255, 255, 0.55); }
+.collection .item { background: var(--cream); color: var(--navy-ink); box-shadow: inset 0 0 0 2px #e6d6b0; }
+.collection .item.can { box-shadow: 0 0 0 3px #f4a823; }
+
+/* 旅の中：答えのボタンを明るい青に */
+.choice { background: linear-gradient(#4b93e3, #2a67bd); box-shadow: 0 4px 0 #17417e, inset 0 0 0 2px rgba(255, 223, 150, 0.75); color: #fff; }
+.choice:active { box-shadow: 0 1px 0 #17417e, inset 0 0 0 2px var(--gold); }
+
+/* ---- ホーム（旅に出よう）：地図と、旅に出るボタン ---- */
+.home { justify-content: flex-start; }
+.home-map { position: relative; flex: none; width: min(100%, 38vh); margin: 0 auto; }
+.home-map .map { border: 4px solid #fff; box-shadow: 0 6px 0 rgba(29, 47, 85, 0.25); }
+.home-map button.pin { cursor: pointer; padding: 6px; transform: translate(-50%, -20px); }
+.home-map button.pin b { box-shadow: 0 3px 0 rgba(29, 47, 85, 0.3); }
+.home-map button.pin:active { transform: translate(-50%, -17px); }
+.home-map .pin.can i { background: var(--ng); }
+.home-map .tap-hint { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 13px; font-weight: 700; color: #3d5a2a; text-shadow: 0 0 4px #fff, 0 0 8px #fff; pointer-events: none; }
+.home-chara { position: absolute; left: -4%; bottom: -3%; width: 30%; pointer-events: none; }
+.home-chara:not(.drawn) { display: none; }
+.home-chara img { display: block; width: 100%; height: auto; }
+.home-side { flex: none; display: flex; flex-direction: column; gap: 12px; }
+.home-side .heading { margin-bottom: 2px; }
+.home-btns { display: grid; gap: 12px; }
+.home .record { padding: 2px 14px; border-radius: 999px; background: rgba(255, 250, 240, 0.9); align-self: center; }
+
+/* iPad などの横向き：ホームは2列（左に地図、右にボタン）。旅の中の画面は、今までどおり真ん中の1列 */
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 560px) {
+  #app.wide { max-width: 1280px; }
+  #app.wide .home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 460px); align-items: center; align-content: center; gap: 16px 48px; padding: 20px 48px; background-image: url("../assets/bg-day-wide.jpg"); }
+  #app.wide .home-map { width: min(100%, 74vh); }
+  #app.wide .home .heading { font-size: 36px; }
+  #app.wide .home .big { min-height: 76px; font-size: 24px; }
+  #app.wide .home .rank { min-height: 88px; } #app.wide .home .rank b { font-size: 24px; } #app.wide .home .rank small { font-size: 14px; }
+  #app.wide .home .rank-about { font-size: 18px; } #app.wide .home .record .coins { font-size: 24px; }
+  #app.wide .home .tap-hint { font-size: 16px; } #app.wide .home-map button.pin b { font-size: 20px; }
+}
+/* タイトルは、iPad でも画面いっぱいに絵を出す */
+.screen.title { padding: 0; }

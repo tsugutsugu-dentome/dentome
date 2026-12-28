@@ -116,6 +116,7 @@
 
   function show(html, name) {
     screen.className = "screen " + name;
+    $("app").classList.toggle("wide", /(^| )home( |$)/.test(name));     // 横向きの iPad では、ホームだけ広く使う
     screen.innerHTML = html;
     screen.scrollTop = 0;
     screen.style.animation = "none";
@@ -238,11 +239,15 @@
     run(choose);
   }
 
+  // ホーム（旅に出よう）：地図の町をタップするか、ボタンで旅に出る
   async function choose(flow) {
     place.innerHTML = "";
     S.bgm("bgmTitle");
     const open = openRanks(), rank = B.ranks[my.rank];
     show(
+      '<div class="home-map">' + mapHtml(true) + art("chara-" + (my.chara || "boy"), "home-chara") +
+        '<p class="tap-hint">' + r("{町|まち}をタップしても{行|い}けるよ") + "</p></div>" +
+      '<div class="home-side">' +
       '<h1 class="heading">' + r("{旅|たび}に{出|で}よう") + "</h1>" +
       // 段位を選ぶ。まだ開いていない段位は、開く条件を出す
       '<div class="ranks">' + B.ranks.map(function (k, i) {
@@ -254,14 +259,18 @@
           "<small>" + r("{最高|さいこう} " + num(my.rankBest[i] || 0)) + "</small></button>";
       }).join("") + "</div>" +
       '<p class="rank-about">' + r(rank.about) + "</p>" +
-      (my.trips ? '<p class="record">' + coinTag(my.coins) + "</p>" : "") +
+      '<div class="home-btns">' +
       '<button class="big main" data-pick="random" type="button">' + r("ランダムに{旅|たび}に{出|で}る") + "</button>" +
       '<button class="big" data-pick="select" type="button">' + r("{行|い}き{先|さき}を{選|えら}ぶ") + "</button>" +
-      '<button class="big" data-pick="collection" type="button">コレクション' + (canCollect() ? '<span class="new">' + r("{集|あつ}められるよ") + "</span>" : "") + "</button>" +
-      (TEST ? '<button class="big test-btn" data-pick="setup" type="button">' + r("テスト：{持|も}ち{物|もの}と{始|はじ}め{方|かた}") + "<small>" + r(setupSummary()) + "</small></button>" : ""), "choose");
+      '<button class="big green" data-pick="collection" type="button">コレクション' + (canCollect() ? '<span class="new">' + r("{集|あつ}められるよ") + "</span>" : "") + "</button>" +
+      (TEST ? '<button class="big test-btn" data-pick="setup" type="button">' + r("テスト：{持|も}ち{物|もの}と{始|はじ}め{方|かた}") + "<small>" + r(setupSummary()) + "</small></button>" : "") +
+      "</div>" +
+      (my.trips ? '<p class="record">' + coinTag(my.coins) + "</p>" : "") +
+      "</div>", "choose home");
     const b = await waitPick(flow);
     S.play("tap");
     if (b.dataset.pick === "setup") return run(testSetup);
+    if (b.dataset.pick.startsWith("city-")) return run(trip, b.dataset.pick.slice(5));
     if (b.dataset.pick.startsWith("rank-")) {
       my.rank = Number(b.dataset.pick.slice(5));
       SAVE.commit();
@@ -332,10 +341,13 @@
     await wait(flow, B.arriveMs);
   }
   // 地図。ボーナスステージの町は、行ったことがないうちは「？」
-  function mapHtml() {
+  // pick が true のとき（ホーム）は、行ける町をボタンにする（タップでその町へ）
+  function mapHtml(pick) {
     return '<div class="map">' + DENTOME.cities.map(function (c) {
-      const secret = c.bonus && !my.namieVisited;
-      return '<div class="pin' + (c.bonus ? " bonus" : "") + (secret ? " secret" : "") + '" id="pin-' + c.id + '" style="left:' + c.x + "%;top:" + c.y + '%"><i></i><b>' + (secret ? "？" : r(c.name)) + "</b></div>";
+      const secret = c.bonus && !my.namieVisited, can = pick && c.open && !c.bonus;
+      const tag = can ? "button" : "div";
+      return "<" + tag + ' class="pin' + (c.bonus ? " bonus" : "") + (secret ? " secret" : "") + '" id="pin-' + c.id + '" style="left:' + c.x + "%;top:" + c.y + '%"' +
+        (can ? ' data-pick="city-' + c.id + '" type="button"' : "") + "><i></i><b>" + (secret ? "？" : r(c.name)) + "</b></" + tag + ">";
     }).join("") + "</div>";
   }
   function light(city) {
