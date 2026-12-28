@@ -26,7 +26,9 @@ DENTOME.engine = (function () {
 
   // ---------- 旅の始まり ----------
   // owned は、集めた工芸品の id の一覧（コレクション）。rankIndex は段位（0=見習い 1=職人 2=名人）
-  function createTrip(cityId, owned, rankIndex) {
+  // opts（工房を選んで修行するとき）：{ workshopId, craft: 出す問題の工芸, stages: 1（工房1つ）・3（工房3つ）・4（親方の試験まで） }
+  function createTrip(cityId, owned, rankIndex, opts) {
+    opts = opts || {};
     const gifts = ownedGifts(owned || []);
     const rank = B.ranks[rankIndex || 0];
     const on = function (name) { return rank.systems.includes(name); };
@@ -63,6 +65,9 @@ DENTOME.engine = (function () {
       runMult: 0,             // この旅のあいだ、倍率に足す数（窯出しの「きれい」・原石など）
       runBase: 0,             // この旅のあいだ、基本点に足す数（原石など）
       exam: on("examRules") ? pick(DENTOME.exams) : null,   // 親方の試験の特別ルール（名人だけ）
+      workshopId: opts.workshopId || null,   // 工房を選んで修行しているとき、その工房（data/workshops.js）
+      craft: opts.craft || null,             // 出す問題の工芸（null なら、その町の問題ぜんぶ）
+      lastStage: Math.min(LAST, Math.max(1, opts.stages || LAST + 1) - 1),   // 最後の工房（LAST なら親方の試験まで）
       current: null
     };
     // 手札カードが使えない段位では、山札を持たない
@@ -142,6 +147,10 @@ DENTOME.engine = (function () {
 
   // ---------- 工房の進み方 ----------
   function isExam(trip) { return trip.workshop === LAST; }
+  // 最後の工房か（短い修行では、親方の試験の前で終わる）
+  function isFinal(trip) { return trip.workshop >= trip.lastStage; }
+  // 親方の試験に合格したか（段位が開くのは、これだけ）
+  function passedExam(trip) { return isExam(trip) && isCleared(trip); }
   // 親方の試験の特別ルール。二重焼（幻）があると消える
   function bossCanceled(trip) {
     return trip.treasures.some(function (t) { return (t.data.effect.cancelBossRules || 0) > 0; });
@@ -183,10 +192,15 @@ DENTOME.engine = (function () {
       trip.retried[retry.id] = true;
     } else {
       // 工房の番号に合う難しさの問題を選ぶ。足りなければ近い難しさから選ぶ
+      // 工房を選んで修行しているときは、その工房の工芸の問題だけ。出しきったら、その町のほかの問題、それもなければもう一度
       const level = trip.rank.levels[trip.workshop];
-      q = shuffle(DENTOME.questions.filter(function (x) {
-        return x.city === trip.cityId && !trip.usedIds[x.id];
-      })).sort(function (a, b) {
+      const fresh = function (x) { return x.city === trip.cityId && !trip.usedIds[x.id]; };
+      const pool = [
+        DENTOME.questions.filter(function (x) { return fresh(x) && (!trip.craft || x.craft === trip.craft); }),
+        DENTOME.questions.filter(fresh),
+        DENTOME.questions.filter(function (x) { return x.city === trip.cityId && (!trip.craft || x.craft === trip.craft); })
+      ].find(function (list) { return list.length; });
+      q = shuffle(pool).sort(function (a, b) {
         return Math.abs(a.level - level) - Math.abs(b.level - level);
       })[0];
       trip.usedIds[q.id] = true;
@@ -623,7 +637,7 @@ DENTOME.engine = (function () {
     bossCanceled: bossCanceled, namieQuestions: namieQuestions, fireKiln: fireKiln, maboroshi: maboroshi, swapTreasure: swapTreasure,
     createTrip: createTrip, nextQuestion: nextQuestion, answer: answer, preview: preview,
     coins: coins, isMini: isMini, createMini: createMini, finishMini: finishMini,
-    canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, isExam: isExam,
+    canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, isExam: isExam, isFinal: isFinal, passedExam: passedExam,
     goNextWorkshop: goNextWorkshop, marketOffer: marketOffer, rerollCost: rerollCost, reroll: reroll, wouldSet: wouldSet, take: take
   };
 })();

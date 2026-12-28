@@ -116,7 +116,7 @@
 
   function show(html, name) {
     screen.className = "screen " + name;
-    $("app").classList.toggle("wide", /(^| )home( |$)/.test(name));     // 横向きの iPad では、ホームだけ広く使う
+    $("app").classList.toggle("wide", /(^| )(home|wide)( |$)/.test(name));     // 横向きの iPad では、ホーム・町・工房の画面だけ広く使う
     screen.innerHTML = html;
     screen.scrollTop = 0;
     screen.style.animation = "none";
@@ -270,7 +270,7 @@
     const b = await waitPick(flow);
     S.play("tap");
     if (b.dataset.pick === "setup") return run(testSetup);
-    if (b.dataset.pick.startsWith("city-")) return run(trip, b.dataset.pick.slice(5));
+    if (b.dataset.pick.startsWith("city-")) return run(cityScreen, b.dataset.pick.slice(5));
     if (b.dataset.pick.startsWith("rank-")) {
       my.rank = Number(b.dataset.pick.slice(5));
       SAVE.commit();
@@ -290,33 +290,119 @@
       '<button class="link" data-pick="back" type="button">もどる</button>', "choose");
     const b = await waitPick(flow);
     S.play("tap");
-    if (b.dataset.pick === "back") run(choose); else run(trip, b.dataset.pick);
+    if (b.dataset.pick === "back") run(choose); else run(cityScreen, b.dataset.pick);
+  }
+
+  // ---------- 町と工房 ----------
+  // 協力してくれる工房がある町（今は甲府市）では、工房を選ぶ画面を出す。ない町は、そのまま旅に出る
+  function workshopsOf(cityId) { return (DENTOME.workshops || []).filter(function (w) { return w.city === cityId; }); }
+  function craftOf(id) { return DENTOME.crafts.find(function (c) { return c.id === id; }) || {}; }
+  async function cityScreen(flow, cityId) {
+    const city = DENTOME.cities.find(function (c) { return c.id === cityId; });
+    const list = workshopsOf(cityId);
+    if (!list.length) return run(trip, cityId);
+    place.innerHTML = r(city.name);
+    show(
+      '<h1 class="heading">' + r(city.name) + "<small>" + r("{行|い}きたい{工房|こうぼう}をえらぼう！") + "</small></h1>" +
+      '<div class="ws-list">' + list.map(function (w) {
+        return '<button class="ws-card" data-pick="ws-' + w.id + '" type="button">' + wsPicture(w) +
+          "<b>" + r(w.name) + "</b><small>" + r(craftOf(w.craft).name || "") + "</small><span>" + r(w.lead) + "</span>" +
+          '<em class="ws-go">' + r("{行|い}く") + "</em></button>";
+      }).join("") + "</div>" +
+      '<button class="big two-line" data-pick="all" type="button">' + r("{工房|こうぼう}を{選|えら}ばずに{旅|たび}に{出|で}る") + "<small>" + r(city.name + "の{工芸|こうげい}をぜんぶまわる") + "</small></button>" +
+      '<button class="link" data-pick="back" type="button">もどる</button>', "choose city wide");
+    const b = await waitPick(flow);
+    S.play("tap");
+    if (b.dataset.pick === "back") return run(choose);
+    if (b.dataset.pick === "all") return run(trip, cityId);
+    run(workshopScreen, b.dataset.pick.slice(3));
+  }
+  // 工房の写真（届くまでは、工芸の絵を和紙の上に出す）
+  function wsPicture(w, big) {
+    return w.photos && w.photos.length
+      ? '<span class="ws-pic photo"><img src="' + attr(w.photos[0]) + '" alt=""></span>'
+      : '<span class="ws-pic"><img src="' + attr(w.icon) + '" alt="">' + (big ? "<small>" + r("{写真|しゃしん}は{準備中|じゅんびちゅう}") + "</small>" : "") + "</span>";
+  }
+
+  // 工房の画面：写真・この工房について・動画・ホームページ・修行する（1分・3分・5分）
+  const TRAIN = [
+    { min: 1, stages: 1, about: "{工房|こうぼう}1つ" },
+    { min: 3, stages: 3, about: "{工房|こうぼう}3つ" },
+    { min: 5, stages: 4, about: "{親方|おやかた}の{試験|しけん}まで" }
+  ];
+  async function workshopScreen(flow, id) {
+    const w = (DENTOME.workshops || []).find(function (x) { return x.id === id; });
+    const city = DENTOME.cities.find(function (c) { return c.id === w.city; }), craft = craftOf(w.craft);
+    const video = (w.videos || []).find(function (v) { return safeUrl(v.url); });
+    place.innerHTML = r(city.name) + "<small>" + r(w.name) + "</small>";
+    show(
+      '<h1 class="heading">' + r(w.name) + "<small>" + r(craft.name + "・" + city.pref + city.name) + "</small></h1>" +
+      wsPicture(w, true) +
+      '<div class="ws-train">' +
+        '<button class="big main ws-start" data-pick="train" type="button">' + r("{修行|しゅぎょう}する") + "</button>" +
+        '<p class="ws-time-head">' + r("ゲームの{時間|じかん}をえらぼう") + "</p>" +
+        '<div class="ws-times">' + TRAIN.map(function (x) {
+          return '<button class="ws-time' + (x.min === my.trainTime ? " on" : "") + '" data-time="' + x.min + '" type="button" aria-pressed="' + (x.min === my.trainTime) + '"><b>' + x.min + r("{分|ふん}") + "</b><small>" + r(x.about) + "</small></button>";
+        }).join("") + "</div>" +
+      "</div>" +
+      '<div class="ws-about"><h2>' + r("この{工房|こうぼう}について") + "</h2><p>" + r(w.about || craft.description || "") + "</p>" +
+        '<div class="ws-links">' +
+          '<button class="ws-link" data-ext-site="video" type="button">' + r(video ? "{動画|どうが}を{見|み}る" : "{動画|どうが}（{準備中|じゅんびちゅう}）") + "</button>" +
+          '<button class="ws-link" data-ext-site="home" type="button">' + r(safeUrl(w.homepage) ? "ホームページ" : "ホームページ（{準備中|じゅんびちゅう}）") + "</button>" +
+        "</div></div>" +
+      '<button class="link" data-pick="back" type="button">もどる</button>', "choose workshop-screen wide");
+    // ゲームの時間を選ぶ（選んだあと、すぐに「修行する」を押せるように、ほかのボタンとは別に受けつける）
+    screen.querySelectorAll("[data-time]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        my.trainTime = Number(b.dataset.time);
+        SAVE.commit();
+        S.play("tap");
+        screen.querySelectorAll(".ws-time").forEach(function (x) {
+          const on = x === b;
+          x.classList.toggle("on", on);
+          x.setAttribute("aria-pressed", String(on));
+        });
+      });
+    });
+    // 動画とホームページは、ゲームの外のページなので、ひと言はさんでから開く
+    screen.querySelectorAll("[data-ext-site]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (b.dataset.extSite === "video") openExt(video ? (video.title || "{動画|どうが}") : "{動画|どうが}", video && video.url, "YouTube");
+        else openExt(w.name + "のホームページ", w.homepage, "home");
+      });
+    });
+    const b = await waitPick(flow);
+    S.play("tap");
+    if (b.dataset.pick === "back") return run(cityScreen, w.city);
+    const tr = TRAIN.find(function (x) { return x.min === my.trainTime; }) || TRAIN[1];
+    run(trip, { cityId: w.city, workshopId: w.id, craft: w.craft, stages: tr.stages });
   }
 
   // ---------- 旅 ----------
-  // cityId が null なら、行き先はランダム
-  async function trip(flow, cityId) {
+  // arg：町の id（null なら、行き先はランダム）、または工房で修行するとき { cityId, workshopId, craft, stages }
+  async function trip(flow, arg) {
     inTrip = true;
     S.bgm("bgmTrip");
+    const ws = arg && typeof arg === "object" ? arg : null, cityId = ws ? ws.cityId : arg;
     const open = DENTOME.cities.filter(function (c) { return c.open; });
     const city = DENTOME.cities.find(function (c) { return c.id === cityId; }) ||
       open[Math.floor(Math.random() * open.length)];
     place.innerHTML = "";
-    await flyTo(flow, city, !cityId);
+    if (!ws) await flyTo(flow, city, !cityId);     // 工房から修行に入るときは、もう町にいるので飛ばない
 
-    const t = E.createTrip(city.id, my.owned, my.rank);
+    const t = E.createTrip(city.id, my.owned, my.rank, ws);
     if (TEST && setupUsed()) E.applySetup(t, setup);     // テスト用：自分で決めた持ち物と始め方
     if (E.has(t, "weather")) await weatherRoulette(flow, t, city);
     for (;;) {
       await workshop(flow, t, city);
       if (E.stoneEarned(t)) await stoneBreak(flow, t, city);             // 甲府の旅だけ：全問正解・試験合格で原石
-      if (!E.isCleared(t) || E.isExam(t)) break;
+      if (!E.isCleared(t) || E.isFinal(t)) break;
       await fukubiki(flow, t);
       await market(flow, t);
       if (t.invitation && !t.bonusDone) await bonusStage(flow, t, city);   // 招待状があれば、次の工房の前に寄り道
       E.goNextWorkshop(t);
     }
-    run(result, { trip: t, cityId: cityId });
+    run(result, { trip: t, arg: arg });
   }
 
   async function flyTo(flow, city, spin) {
@@ -366,7 +452,8 @@
       '<div class="paper" id="paper"></div>' +
       '<div class="choices" id="choices"></div>' +
       (E.has(t, "cards") ? '<div class="hand" id="hand"></div>' : ""), exam ? "shop exam" : "shop");
-    const name = exam ? "{親方|おやかた}の{試験|しけん}" : "{工房|こうぼう}" + (t.workshop + 1);
+    const stage = t.workshopId ? "{修行|しゅぎょう}" : "{工房|こうぼう}";      // 工房を選んで修行しているときは「修行1」
+    const name = exam ? "{親方|おやかた}の{試験|しけん}" : stage + (t.workshop + 1);
     place.innerHTML = r(exam ? name : city.name);
     renderHand(t, false);
     if (exam) {
@@ -375,7 +462,7 @@
       await banner(flow, name, !t.exam ? "ノルマ " + num(E.quota(t)) + "{点|てん}"
         : t.exam.name + "：" + (E.bossCanceled(t) ? "{二重焼|にじゅうやき}（{幻|まぼろし}）がルールを{消|け}した！" : t.exam.text), "master", B.examBannerMs);
     } else {
-      await banner(flow, (t.workshop + 1) + "つ{目|め}の{工房|こうぼう}", "ノルマ " + num(E.quota(t)) + "{点|てん}");
+      await banner(flow, (t.workshop + 1) + "つ{目|め}の" + stage, "ノルマ " + num(E.quota(t)) + "{点|てん}");
     }
 
     for (t.number = 0; t.number < B.questionsPerWorkshop; t.number++) {
@@ -1083,7 +1170,8 @@
   async function result(flow, info) {
     inTrip = false;
     setWeather(null);
-    const t = info.trip, ri = t.rankIndex, clear = E.isCleared(t), gain = E.coins(t), record = t.score > (my.rankBest[ri] || 0);
+    const t = info.trip, ri = t.rankIndex, clear = E.passedExam(t), gain = E.coins(t), record = t.score > (my.rankBest[ri] || 0);
+    const finished = E.isCleared(t) && E.isFinal(t);     // 選んだ長さの修行を、最後までやりとげた
     const before = openRanks();
     my.coins += gain;
     my.trips++;
@@ -1096,7 +1184,7 @@
     S.bgm("bgmTitle");
     S.play("result");
     show(
-      '<h1 class="heading">' + r(clear ? "{親方|おやかた}に{認|みと}められた！" : E.isExam(t) ? "{親方|おやかた}の{試験|しけん}まで" : (t.workshop + 1) + "つ{目|め}の{工房|こうぼう}まで") + "</h1>" +
+      '<h1 class="heading">' + r(clear ? "{親方|おやかた}に{認|みと}められた！" : finished ? "{修行|しゅぎょう}をやりとげた！" : E.isExam(t) ? "{親方|おやかた}の{試験|しけん}まで" : (t.workshop + 1) + "つ{目|め}の" + (t.workshopId ? "{修行|しゅぎょう}" : "{工房|こうぼう}") + "まで") + "</h1>" +
       '<div class="final"><b id="final">0</b>' + r("{点|てん}") + "</div>" +
       '<p class="facts">' + r(t.rank.name + "　{正解|せいかい} " + t.correctCount + "/" + t.answered + "{問|もん}　{最高|さいこう}の1{問|もん} " + num(t.best) + "{点|てん}") + "</p>" +
       (record ? '<p class="newbest">' + r(t.rank.name + "の{最高|さいこう}{記録|きろく}！") + "</p>" : "") +
@@ -1117,8 +1205,8 @@
     setTimeout(function () { if (flow.alive()) { S.play("coin"); FX.coins($("gaincoin"), Math.min(24, 6 + Math.round(gain / 5))); } }, 500);
     const b = await waitPick(flow);
     S.play("tap");
-    if (b.dataset.pick === "rankup") { my.rank = opened; SAVE.commit(); return run(trip, info.cityId); }
-    if (b.dataset.pick === "again") run(trip, info.cityId);
+    if (b.dataset.pick === "rankup") { my.rank = opened; SAVE.commit(); return run(trip, info.arg); }
+    if (b.dataset.pick === "again") run(trip, info.arg);
     else run(b.dataset.pick === "collection" ? collection : title);
   }
 
@@ -1150,20 +1238,28 @@
   screen.addEventListener("click", function (e) {
     const b = e.target.closest("[data-ext]");
     if (!b) return;
-    const p = b.dataset.ext.split("-"), l = linkList(p[0])[Number(p[1])], url = l && safeUrl(l.url);
-    if (!l) return;
+    const p = b.dataset.ext.split("-"), l = linkList(p[0])[Number(p[1])];
+    if (l) openExt(l.site || l.name, l.url, p[0]);
+  });
+  // 「ゲームの外のページをひらきます」の板。開くのは「ひらく」を押したときだけ（kind：shop・workshop・YouTube・home）
+  function openExt(site, link, kind) {
+    const url = safeUrl(link);
+    const note = {
+      shop: "{中学生|ちゅうがくせい}・{高校生|こうこうせい}のみなさんは、お{買|か}い{物|もの}をするときは、おうちの{人|ひと}と{相談|そうだん}してね。",
+      workshop: "{中学生|ちゅうがくせい}・{高校生|こうこうせい}のみなさんは、{申|もう}しこむときは、おうちの{人|ひと}と{相談|そうだん}してね。",
+      YouTube: "YouTube のページが{開|ひら}きます。{見|み}おわったら、このページにもどってきてね。",
+      home: "{見|み}おわったら、このページにもどってきてね。"
+    }[kind] || "";
     S.play("tap");
     panel.hidden = false;
     panel.innerHTML = '<div class="sheet"><h2>' + r("ゲームの{外|そと}のページをひらきます") + "</h2>" +
-      '<p class="ext-site">' + r(l.site || l.name) + "</p>" +
+      '<p class="ext-site">' + r(site) + "</p>" +
       (url
-        ? '<p class="ext-small">' + r(p[0] === "shop"
-            ? "{中学生|ちゅうがくせい}・{高校生|こうこうせい}のみなさんは、お{買|か}い{物|もの}をするときは、おうちの{人|ひと}と{相談|そうだん}してね。"
-            : "{中学生|ちゅうがくせい}・{高校生|こうこうせい}のみなさんは、{申|もう}しこむときは、おうちの{人|ひと}と{相談|そうだん}してね。") + "</p>" +
+        ? (note ? '<p class="ext-small">' + r(note) + "</p>" : "") +
           '<a class="big main" href="' + attr(url) + '" target="_blank" rel="noopener" data-do="close">ひらく</a>'
-        : '<p class="ext-small">' + r("リンクは{準備中|じゅんびちゅう}です（{仮|かり}のページ）。") + "</p>") +
+        : '<p class="ext-small">' + r("リンクは{準備中|じゅんびちゅう}です。") + "</p>") +
       '<button class="big" data-do="close" type="button">もどる</button></div>';
-  });
+  }
 
   // 新しい段位が開いたお知らせ。新しく出てくるしくみを1行ずつ説明する
   function rankUpBox(i) {
