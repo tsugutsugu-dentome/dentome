@@ -245,6 +245,9 @@
     S.bgm("bgmTitle");
     const open = openRanks(), rank = B.ranks[my.rank];
     show(
+      '<div class="home-search"><label class="search-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>' +
+        '<input id="search" type="search" placeholder="まち・こうぼう・しなものを さがす" autocomplete="off" enterkeyhint="search" aria-label="さがす"></label>' +
+        '<div class="search-results" id="search-results"></div></div>' +
       '<div class="home-map">' + mapHtml(true) + art("chara-" + (my.chara || "boy"), "home-chara") +
         '<p class="tap-hint">' + r("{町|まち}をタップしても{行|い}けるよ") + "</p></div>" +
       '<div class="home-side">' +
@@ -263,13 +266,19 @@
       '<button class="big main" data-pick="random" type="button">' + r("ランダムに{旅|たび}に{出|で}る") + "</button>" +
       '<button class="big" data-pick="select" type="button">' + r("{行|い}き{先|さき}を{選|えら}ぶ") + "</button>" +
       '<button class="big green" data-pick="collection" type="button">コレクション' + (canCollect() ? '<span class="new">' + r("{集|あつ}められるよ") + "</span>" : "") + "</button>" +
+      '<button class="big purple" data-pick="zukan" type="button">' + r("{詳|くわ}しく{伝統|でんとう}{工芸|こうげい}を{調|しら}べる") + "</button>" +
       (TEST ? '<button class="big test-btn" data-pick="setup" type="button">' + r("テスト：{持|も}ち{物|もの}と{始|はじ}め{方|かた}") + "<small>" + r(setupSummary()) + "</small></button>" : "") +
       "</div>" +
       (my.trips ? '<p class="record">' + coinTag(my.coins) + "</p>" : "") +
       "</div>", "choose home");
+    // 文字を入れるたびに、見つかったものを出す
+    const box = $("search");
+    box.addEventListener("input", function () { $("search-results").innerHTML = searchHtml(box.value); });
     const b = await waitPick(flow);
     S.play("tap");
     if (b.dataset.pick === "setup") return run(testSetup);
+    if (b.dataset.pick === "zukan") return run(zukan);
+    if (b.dataset.pick.startsWith("go-")) return goFound(b.dataset.pick);
     if (b.dataset.pick.startsWith("city-")) return run(cityScreen, b.dataset.pick.slice(5));
     if (b.dataset.pick.startsWith("rank-")) {
       my.rank = Number(b.dataset.pick.slice(5));
@@ -293,9 +302,143 @@
     if (b.dataset.pick === "back") run(choose); else run(cityScreen, b.dataset.pick);
   }
 
+  // ---------- 検索と図鑑 ----------
+  // 検索：地名・工房名・工芸の名前・品物（コレクション）の名前を、漢字でもひらがなでもさがせる
+  function plainText(s, how) { return DENTOME.text.fixed(s, how).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"); }
+  function norm(s) {
+    return String(s).toLowerCase().replace(/[\u30a1-\u30f6]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0x60); }).replace(/[\s・　「」（）()]/g, "");
+  }
+  function cityName(id) { const c = DENTOME.cities.find(function (x) { return x.id === id; }); return c ? c.name : ""; }
+  function searchIndex() {
+    const list = [];
+    const add = function (kind, label, sub, pick, keys) {
+      list.push({ kind: kind, label: label, sub: sub, pick: pick, terms: keys.flatMap(function (k) { return [norm(plainText(k, "kanji")), norm(plainText(k, "kana"))]; }) });
+    };
+    DENTOME.cities.forEach(function (c) { if (!c.bonus || my.namieVisited) add("{町|まち}", c.name, c.pref, "go-city-" + c.id, [c.name, c.pref]); });
+    workshopsOf(null).forEach(function (w) { add("{工房|こうぼう}", w.name, cityName(w.city), "go-ws-" + w.id, [w.name]); });
+    DENTOME.crafts.forEach(function (c) {
+      if (!isVisible(c)) return;
+      add("{工芸|こうげい}", c.name, cityName(c.city), "go-craft-" + c.id, [c.name]);
+      c.collection.forEach(function (i) { add("{品物|しなもの}", i.name, c.name, "go-item-" + i.id, [i.name]); });
+    });
+    return list;
+  }
+  function searchHtml(q) {
+    const n = norm(q);
+    if (!n) return "";
+    const hits = searchIndex().filter(function (x) { return x.terms.some(function (t) { return t.includes(n); }); }).slice(0, 8);
+    if (!hits.length) return '<p class="search-none">' + r("{見|み}つからなかったよ。ひらがなでもさがせるよ") + "</p>";
+    return hits.map(function (x) {
+      return '<button class="search-hit" data-pick="' + x.pick + '" type="button"><small>' + r(x.kind) + "</small><b>" + r(x.label) + "</b><span>" + r(x.sub) + "</span></button>";
+    }).join("");
+  }
+  // 検索で選んだものへ行く
+  function goFound(pick) {
+    const m = /^go-(city|ws|craft|item)-(.+)$/.exec(pick);
+    if (!m) return run(choose);
+    if (m[1] === "city") return workshopsOf(m[2]).length ? run(cityScreen, m[2]) : run(cityInfo, { cityId: m[2], back: "home" });
+    if (m[1] === "ws") return run(workshopScreen, m[2]);
+    if (m[1] === "craft") return run(craftPage, { craftId: m[2], back: "home" });
+    run(collection, m[2]);
+  }
+  // もどる先：home・zukan・city-〇〇（町の画面）・cityinfo-〇〇（町のこと）
+  function goBack(back) {
+    if (back === "zukan") return run(zukan);
+    if (/^city-/.test(back)) return run(cityScreen, back.slice(5));
+    if (/^cityinfo-/.test(back)) return run(cityInfo, { cityId: back.slice(9), back: "zukan" });
+    run(choose);
+  }
+
+  // 図鑑：町ごとに、伝統工芸を並べる（浪江町は、行ったことがあるときだけ）
+  async function zukan(flow) {
+    S.bgm("bgmTitle");
+    place.innerHTML = r("{伝統|でんとう}{工芸|こうげい}{図鑑|ずかん}");
+    show(
+      '<h1 class="heading">' + r("{伝統|でんとう}{工芸|こうげい}{図鑑|ずかん}") + "<small>" + r("{調|しら}べたい{工芸|こうげい}をタップしよう") + "</small></h1>" +
+      DENTOME.cities.map(function (city) {
+        const crafts = DENTOME.crafts.filter(function (c) { return c.city === city.id; });
+        if (!crafts.length) return "";
+        if (city.bonus && !my.namieVisited) {
+          return '<section class="zk-city secret"><h2>？？？</h2><p>' + r("ボーナスステージに{行|い}くと、{見|み}られるよ") + "</p></section>";
+        }
+        return '<section class="zk-city"><h2>' + r(city.name) + "<small>" + r(city.pref) + "</small></h2>" +
+          '<div class="zk-crafts">' + crafts.map(function (c) {
+            return '<button class="zk-craft" data-pick="craft-' + c.id + '" type="button"><img src="' + attr(c.collection[0].image) + '" alt=""><b>' + r(c.name) + "</b></button>";
+          }).join("") + "</div>" +
+          '<button class="ws-link zk-more" data-pick="info-' + city.id + '" type="button">' + r(city.name + "のことをもっと{知|し}る") + "</button></section>";
+      }).join("") +
+      '<button class="link" data-pick="back" type="button">もどる</button>', "choose zukan wide");
+    const b = await waitPick(flow);
+    S.play("tap");
+    if (b.dataset.pick === "back") return run(choose);
+    if (b.dataset.pick.startsWith("info-")) return run(cityInfo, { cityId: b.dataset.pick.slice(5), back: "zukan" });
+    run(craftPage, { craftId: b.dataset.pick.slice(6), back: "zukan" });
+  }
+
+  // 豆知識：お宝とカードの豆知識から（同じ文は1回だけ）
+  function factsOf(test) {
+    const seen = {};
+    return DENTOME.treasures.concat(DENTOME.cards).filter(function (d) { return test(d) && d.fact && !seen[d.fact] && (seen[d.fact] = true); }).map(function (d) { return d.fact; });
+  }
+  function factList(facts) {
+    return facts.length ? '<ul class="zk-facts">' + facts.map(function (f) { return "<li>" + r(f) + "</li>"; }).join("") + "</ul>" : "";
+  }
+
+  // 工芸のページ：説明・作品・工房・豆知識
+  async function craftPage(flow, arg) {
+    const c = craftOf(arg.craftId), city = DENTOME.cities.find(function (x) { return x.id === c.city; });
+    const ws = workshopsOf(c.city).filter(function (w) { return w.craft === c.id; });
+    place.innerHTML = r("{伝統|でんとう}{工芸|こうげい}{図鑑|ずかん}");
+    show(
+      '<h1 class="heading">' + r(c.name) + "<small>" + r(city.pref + city.name) + "</small></h1>" +
+      '<div class="zk-card"><img src="' + attr(c.collection[0].image) + '" alt=""><p>' + r(c.description) + "</p></div>" +
+      '<section class="zk-sec"><h2>' + r("{作品|さくひん}") + '</h2><div class="zk-items">' + c.collection.map(function (i) {
+        return '<div class="zk-item"><img src="' + attr(i.image) + '" alt=""><b>' + r(i.name) + "</b></div>";
+      }).join("") + "</div></section>" +
+      (ws.length ? '<section class="zk-sec"><h2>' + r("この{工芸|こうげい}の{工房|こうぼう}") + "</h2>" + ws.map(function (w) {
+        return '<button class="ws-link zk-ws" data-pick="ws-' + w.id + '" type="button">' + r(w.name) + "</button>";
+      }).join("") + "</section>" : "") +
+      (factsOf(function (d) { return d.craft === c.id; }).length ? '<section class="zk-sec"><h2>' + r("{豆知識|まめちしき}") + "</h2>" + factList(factsOf(function (d) { return d.craft === c.id; })) + "</section>" : "") +
+      '<button class="link" data-pick="back" type="button">もどる</button>', "choose craft-page wide");
+    const b = await waitPick(flow);
+    S.play("tap");
+    if (b.dataset.pick === "back") return goBack(arg.back);
+    run(workshopScreen, b.dataset.pick.slice(3));
+  }
+
+  // 町のこと：この町の伝統工芸・工房・町の豆知識（ぶどう・食べ物・産業など）
+  async function cityInfo(flow, arg) {
+    const city = DENTOME.cities.find(function (x) { return x.id === arg.cityId; });
+    const crafts = DENTOME.crafts.filter(function (c) { return c.city === city.id && isVisible(c); });
+    const craftIds = DENTOME.crafts.map(function (c) { return c.id; });
+    // 伝統工芸ではない話題（ぶどう・ほうとう・ジュエリー・めがねの産業など）の豆知識と、問題の説明
+    const facts = factsOf(function (d) { return d.city === city.id && !craftIds.includes(d.craft); })
+      .concat(DENTOME.questions.filter(function (q) { return q.city === city.id && !craftIds.includes(q.craft); }).map(function (q) { return q.detail; }));
+    const ws = workshopsOf(city.id);
+    place.innerHTML = r(city.name);
+    show(
+      '<h1 class="heading">' + r(city.name + "のこと") + "<small>" + r(city.pref) + "</small></h1>" +
+      '<section class="zk-sec"><h2>' + r("この{町|まち}の{伝統|でんとう}{工芸|こうげい}") + '</h2><div class="zk-crafts">' + crafts.map(function (c) {
+        return '<button class="zk-craft" data-pick="craft-' + c.id + '" type="button"><img src="' + attr(c.collection[0].image) + '" alt=""><b>' + r(c.name) + "</b></button>";
+      }).join("") + "</div></section>" +
+      (ws.length ? '<section class="zk-sec"><h2>' + r("この{町|まち}の{工房|こうぼう}") + "</h2>" + ws.map(function (w) {
+        return '<button class="ws-link zk-ws" data-pick="ws-' + w.id + '" type="button">' + r(w.name) + "</button>";
+      }).join("") + "</section>" : "") +
+      (facts.length ? '<section class="zk-sec"><h2>' + r("{豆知識|まめちしき}") + "</h2>" + factList(facts) + "</section>" : "") +
+      (city.open && !city.bonus ? '<button class="big main" data-pick="go" type="button">' + r(city.name + "へ{旅|たび}に{出|で}る") + "</button>"
+        : city.bonus ? '<p class="zk-note">' + r("{福引|ふくび}きの{金|きん}の{玉|たま}（{招待状|しょうたいじょう}）で{行|い}けるよ") + "</p>" : "") +
+      '<button class="link" data-pick="back" type="button">もどる</button>', "choose city-info wide");
+    const b = await waitPick(flow);
+    S.play("tap");
+    if (b.dataset.pick === "back") return goBack(arg.back);
+    if (b.dataset.pick === "go") return run(cityScreen, city.id);
+    if (b.dataset.pick.startsWith("ws-")) return run(workshopScreen, b.dataset.pick.slice(3));
+    run(craftPage, { craftId: b.dataset.pick.slice(6), back: "cityinfo-" + city.id });
+  }
+
   // ---------- 町と工房 ----------
   // 協力してくれる工房がある町（今は甲府市）では、工房を選ぶ画面を出す。ない町は、そのまま旅に出る
-  function workshopsOf(cityId) { return (DENTOME.workshops || []).filter(function (w) { return w.city === cityId; }); }
+  function workshopsOf(cityId) { return (DENTOME.workshops || []).filter(function (w) { return !cityId || w.city === cityId; }); }
   function craftOf(id) { return DENTOME.crafts.find(function (c) { return c.id === id; }) || {}; }
   async function cityScreen(flow, cityId) {
     const city = DENTOME.cities.find(function (c) { return c.id === cityId; });
@@ -310,10 +453,12 @@
           '<em class="ws-go">' + r("{行|い}く") + "</em></button>";
       }).join("") + "</div>" +
       '<button class="big two-line" data-pick="all" type="button">' + r("{工房|こうぼう}を{選|えら}ばずに{旅|たび}に{出|で}る") + "<small>" + r(city.name + "の{工芸|こうげい}をぜんぶまわる") + "</small></button>" +
+      '<button class="big purple" data-pick="info" type="button">' + r(city.name + "のことをもっと{知|し}る") + "</button>" +
       '<button class="link" data-pick="back" type="button">もどる</button>', "choose city wide");
     const b = await waitPick(flow);
     S.play("tap");
     if (b.dataset.pick === "back") return run(choose);
+    if (b.dataset.pick === "info") return run(cityInfo, { cityId: cityId, back: "city-" + cityId });
     if (b.dataset.pick === "all") return run(trip, cityId);
     run(workshopScreen, b.dataset.pick.slice(3));
   }
@@ -1291,11 +1436,12 @@
     });
   }
 
-  async function collection(flow) {
+  async function collection(flow, focus) {
     S.bgm("bgmTitle");
     place.innerHTML = "コレクション";
     show("", "collection");
     paintCollection();
+    if (focus) openItem(focus, false);       // 検索で品物を選んだとき
     for (;;) {
       const b = await waitPick(flow);
       S.play("tap");
