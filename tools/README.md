@@ -16,6 +16,8 @@
 | 名人の鯖江のノルマを、甲府とそろえ直す | `node tools/balance-sim/tune_city.js` | 約1分 |
 | 見習いのノルマを決め直す・見習いの合格の割合を見る | `node tools/balance-sim/tune.js` ／ `node tools/balance-sim/sim.js . real 5000` | 数秒 |
 
+全問正解の助け（`data/balance.js` の段位の `perfectQuota`）も、ゲームの計算部分といっしょにそのまま入っています。
+
 決め直したノルマは、自動では書きかわりません。出てきた数字を `data/balance.js` の `ranks` の `quota`（名人の鯖江は `quotaByCity.sabae`）に書き写します。
 
 ## 道具の中身

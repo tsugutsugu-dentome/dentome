@@ -1066,3 +1066,12 @@ body { background: var(--sky) url("../assets/bg-day-wide.jpg") center bottom / c
   #app.wide .equip-screen .eq-chara { max-height: 46vh; }
   #app.wide .equip-screen > .big, #app.wide .equip-screen > .link { max-width: 520px; width: 100%; justify-self: center; }
 }
+
+/* ---------- 全問正解の助け（2026年12月 第2弾 第6段階）---------- */
+.banner p.note { margin-top: 2px; font-size: calc(15px * var(--fs)); line-height: 2.1; color: #ffe9a8; }
+.rank-about .perfect-note { display: block; margin-top: 2px; font-size: calc(13px * var(--fs)); font-weight: 700; line-height: 1.7; color: #1f6b3a; }
+.rank-about .perfect-note::before { content: "★ "; color: #e0a020; }
+@media (min-width: 700px) and (min-height: 900px) {
+  .banner p.note { font-size: calc(19px * var(--fs)); }
+  .rank-about .perfect-note { font-size: calc(16px * var(--fs)); }
+}

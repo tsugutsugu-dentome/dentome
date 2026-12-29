@@ -178,7 +178,22 @@ DENTOME.engine = (function () {
     const byCity = trip.rank.quotaByCity && trip.rank.quotaByCity[trip.cityId];
     return (byCity || trip.rank.quota)[trip.workshop];
   }
-  function isCleared(trip) { return trip.workshopScore >= quota(trip); }
+  // 工房の問題（ミニゲームもふくめて）を、ぜんぶ出し終えたか
+  function workshopDone(trip) {
+    return trip.workshopAsked + (trip.miniAt.includes(trip.workshop) ? 1 : 0) >= B.questionsPerWorkshop;
+  }
+  // 全問正解したときに要る点の、ノルマに対する割合（段位の perfectQuota。0 なら全問正解で必ず通る。書いていなければ 1 = 助けなし）
+  function perfectRate(trip) {
+    const r = trip.rank.perfectQuota;
+    return r && typeof r[trip.workshop] === "number" ? r[trip.workshop] : 1;
+  }
+  // 全問正解の助けを受けられるか（工房の問題をぜんぶ出し終えて、ぜんぶ正解。ミニゲームは数えない）
+  function perfectHelp(trip) { return trip.workshopAsked > 0 && workshopDone(trip) && isPerfect(trip) && perfectRate(trip) < 1; }
+  // 通るのに要る点
+  function need(trip) { return perfectHelp(trip) ? Math.floor(quota(trip) * perfectRate(trip)) : quota(trip); }
+  function isCleared(trip) { return trip.workshopScore >= need(trip); }
+  // ノルマには届かなかったが、全問正解の助けで通った
+  function clearedByPerfect(trip) { return isCleared(trip) && trip.workshopScore < quota(trip); }
 
   function goNextWorkshop(trip) {
     trip.perfectBefore = isPerfect(trip);
@@ -667,7 +682,7 @@ DENTOME.engine = (function () {
     createTrip: createTrip, nextQuestion: nextQuestion, answer: answer, preview: preview,
     coins: coins, isMini: isMini, createMini: createMini, finishMini: finishMini,
     equipItems: equipItems,
-    canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, isExam: isExam, isFinal: isFinal, passedExam: passedExam,
+    canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, need: need, perfectRate: perfectRate, perfectHelp: perfectHelp, clearedByPerfect: clearedByPerfect, isExam: isExam, isFinal: isFinal, passedExam: passedExam,
     goNextWorkshop: goNextWorkshop, marketOffer: marketOffer, rerollCost: rerollCost, reroll: reroll, wouldSet: wouldSet, take: take
   };
 })();
