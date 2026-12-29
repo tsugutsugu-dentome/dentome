@@ -182,18 +182,25 @@ DENTOME.engine = (function () {
   function workshopDone(trip) {
     return trip.workshopAsked + (trip.miniAt.includes(trip.workshop) ? 1 : 0) >= B.questionsPerWorkshop;
   }
-  // 全問正解したときに要る点の、ノルマに対する割合（段位の perfectQuota。0 なら全問正解で必ず通る。書いていなければ 1 = 助けなし）
-  function perfectRate(trip) {
-    const r = trip.rank.perfectQuota;
-    return r && typeof r[trip.workshop] === "number" ? r[trip.workshop] : 1;
+  // 助けの割合：通るのに要る点の、ノルマに対する割合（0 なら必ず通る。書いていなければ 1 = 助けなし）
+  //   perfectQuota＝その工房の問題に全問正解したとき、oneMissQuota＝1問だけまちがえたとき（時間切れもまちがえに数える）
+  function rateOf(list, trip) { return list && typeof list[trip.workshop] === "number" ? list[trip.workshop] : 1; }
+  function perfectRate(trip) { return rateOf(trip.rank.perfectQuota, trip); }
+  function oneMissRate(trip) { return rateOf(trip.rank.oneMissQuota, trip); }
+  // 工房の問題をぜんぶ出し終えたとき、受けられる助け："perfect"・"oneMiss"・""（ミニゲームは数えない）
+  function helpKind(trip) {
+    if (trip.workshopAsked === 0 || !workshopDone(trip)) return "";
+    const miss = trip.workshopAsked - trip.workshopCorrect;
+    return miss === 0 && perfectRate(trip) < 1 ? "perfect" : miss === 1 && oneMissRate(trip) < 1 ? "oneMiss" : "";
   }
-  // 全問正解の助けを受けられるか（工房の問題をぜんぶ出し終えて、ぜんぶ正解。ミニゲームは数えない）
-  function perfectHelp(trip) { return trip.workshopAsked > 0 && workshopDone(trip) && isPerfect(trip) && perfectRate(trip) < 1; }
   // 通るのに要る点
-  function need(trip) { return perfectHelp(trip) ? Math.floor(quota(trip) * perfectRate(trip)) : quota(trip); }
+  function need(trip) {
+    const k = helpKind(trip);
+    return k ? Math.floor(quota(trip) * (k === "perfect" ? perfectRate(trip) : oneMissRate(trip))) : quota(trip);
+  }
   function isCleared(trip) { return trip.workshopScore >= need(trip); }
-  // ノルマには届かなかったが、全問正解の助けで通った
-  function clearedByPerfect(trip) { return isCleared(trip) && trip.workshopScore < quota(trip); }
+  // ノルマには届かなかったが、助けで通った："perfect"・"oneMiss"・""
+  function clearedByHelp(trip) { return isCleared(trip) && trip.workshopScore < quota(trip) ? helpKind(trip) : ""; }
 
   function goNextWorkshop(trip) {
     trip.perfectBefore = isPerfect(trip);
@@ -682,7 +689,7 @@ DENTOME.engine = (function () {
     createTrip: createTrip, nextQuestion: nextQuestion, answer: answer, preview: preview,
     coins: coins, isMini: isMini, createMini: createMini, finishMini: finishMini,
     equipItems: equipItems,
-    canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, need: need, perfectRate: perfectRate, perfectHelp: perfectHelp, clearedByPerfect: clearedByPerfect, isExam: isExam, isFinal: isFinal, passedExam: passedExam,
+    canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, need: need, perfectRate: perfectRate, oneMissRate: oneMissRate, helpKind: helpKind, clearedByHelp: clearedByHelp, isExam: isExam, isFinal: isFinal, passedExam: passedExam,
     goNextWorkshop: goNextWorkshop, marketOffer: marketOffer, rerollCost: rerollCost, reroll: reroll, wouldSet: wouldSet, take: take
   };
 })();

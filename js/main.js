@@ -124,14 +124,14 @@
     screen.style.animation = "";
   }
 
-  // sub は1行の文字か、[1行目, 小さい2行目]。stamp は "win" のときのはんこの字（省くと 合格・達成）
+  // sub は1行の文字か、[1行目, 小さい行, 小さい行…]。stamp は "win" のときのはんこの字（省くと 合格・達成）
   async function banner(flow, title, sub, kind, ms, stamp) {
     const door = !kind || kind === "master";      // 工房と試験の始まりは、ふすまが閉まって開く
     const el = document.createElement("div");
     const subs = [].concat(sub);
     el.className = "banner " + (kind || "") + (door ? " door" : "");
     el.innerHTML = (door ? '<i class="leaf"></i><i class="leaf right"></i>' : "") +
-      "<div><h2>" + r(title) + "</h2><p>" + r(subs[0]) + "</p>" + (subs[1] ? '<p class="note">' + r(subs[1]) + "</p>" : "") +
+      "<div><h2>" + r(title) + "</h2><p>" + r(subs[0]) + "</p>" + subs.slice(1).filter(Boolean).map(function (n) { return '<p class="note">' + r(n) + "</p>"; }).join("") +
       (kind === "win" ? '<span class="stamp" aria-hidden="true">' + (stamp || (E_PASS === title ? "合格" : "達成")) + "</span>" : "") + "</div>";
     screen.appendChild(el);
     await wait(flow, ms || B.bannerMs);
@@ -727,9 +727,9 @@
       S.play("examStart");
       FX.shake($("app"), 8);
       await banner(flow, name, [!t.exam ? "ノルマ " + num(E.quota(t)) + "{点|てん}"
-        : t.exam.name + "：" + (E.bossCanceled(t) ? "{二重焼|にじゅうやき}（{幻|まぼろし}）がルールを{消|け}した！" : t.exam.text), perfectNote(t)], "master", B.examBannerMs);
+        : t.exam.name + "：" + (E.bossCanceled(t) ? "{二重焼|にじゅうやき}（{幻|まぼろし}）がルールを{消|け}した！" : t.exam.text)].concat(helpNotes(t)), "master", B.examBannerMs);
     } else {
-      await banner(flow, (t.workshop + 1) + "つ{目|め}の" + stage, ["ノルマ " + num(E.quota(t)) + "{点|てん}", perfectNote(t)]);
+      await banner(flow, (t.workshop + 1) + "つ{目|め}の" + stage, ["ノルマ " + num(E.quota(t)) + "{点|てん}"].concat(helpNotes(t)));
     }
 
     for (t.number = 0; t.number < B.questionsPerWorkshop; t.number++) {
@@ -740,23 +740,25 @@
     }
 
     if (E.isCleared(t)) {
-      const byPerfect = E.clearedByPerfect(t);     // ノルマには届かなかったが、全問正解で通った
+      const help = E.clearedByHelp(t);     // ノルマには届かなかったが、助けで通った（"perfect" 全問正解・"oneMiss" 1問まちがえ）
+      const how = help === "perfect" ? "{全問|ぜんもん}{正解|せいかい}" : help === "oneMiss" ? "ノルマ{半分|はんぶん}" : "";
       S.play("quotaClear");
       FX.goldRain(exam ? 90 : 40, exam ? 22 : 15);
-      await banner(flow, exam ? E_PASS : byPerfect ? "{全問|ぜんもん}{正解|せいかい}で{通過|つうか}！" : "ノルマ{達成|たっせい}！",
-        (byPerfect && exam ? "{全問|ぜんもん}{正解|せいかい}！ " : "") + num(t.workshopScore) + "{点|てん}", "win", 0, byPerfect && !exam ? "正" : "");
+      await banner(flow, exam ? E_PASS : how ? how + "で{通過|つうか}！" : "ノルマ{達成|たっせい}！",
+        (how && exam ? how + "で！ " : "") + num(t.workshopScore) + "{点|てん}", "win", 0, exam ? "" : help === "perfect" ? "正" : help === "oneMiss" ? "良" : "");
     } else {
       S.play("quotaFail");
       await banner(flow, "ノルマに{届|とど}かず…", "あと " + num(E.need(t) - t.workshopScore) + "{点|てん}", "lose");
     }
   }
 
-  // 全問正解の助け（data/balance.js の段位の perfectQuota）を、工房の始まりに小さく知らせる
-  function perfectNote(t) {
-    const rate = E.perfectRate(t);
-    if (rate >= 1) return "";
-    return rate <= 0 ? "{全問|ぜんもん}{正解|せいかい}なら、{届|とど}かなくても{進|すす}める"
-      : "{全問|ぜんもん}{正解|せいかい}なら " + num(Math.floor(E.quota(t) * rate)) + "{点|てん}でOK";
+  // 助け（data/balance.js の段位の perfectQuota・oneMissQuota）を、工房の始まりに小さく知らせる
+  function helpNotes(t) {
+    const p = E.perfectRate(t), m = E.oneMissRate(t), out = [];
+    if (p <= 0) out.push("{全問|ぜんもん}{正解|せいかい}なら、{必|かなら}ず{通過|つうか}");
+    else if (p < 1) out.push("{全問|ぜんもん}{正解|せいかい}なら " + num(Math.floor(E.quota(t) * p)) + "{点|てん}でOK");
+    if (m < 1) out.push("1{問|もん}まちがえても " + num(Math.floor(E.quota(t) * m)) + "{点|てん}でOK");
+    return out;
   }
 
   // ミニゲーム：動く針を、緑のところで止める
