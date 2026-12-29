@@ -117,6 +117,7 @@ B.ranks.forEach((r, i) => {
   });
   textFields('段位 ' + i, r, ['perfectNote']);
 });
+if (B.gradeTime && ['low', 'mid', 'high', 'jh'].some(k => typeof B.gradeTime[k] !== 'number' || B.gradeTime[k] < 0)) bad('balance', 'gradeTime は low・mid・high・jh の秒数（0以上）');
 if (B.rankUpPasses.length !== B.ranks.length - 1) bad('段位', 'rankUpPasses の数が合わない');
 Object.entries(B.systemNames).forEach(([k, v]) => ruby('しくみの説明 ' + k, v));
 // --- ミニゲーム・町 ---

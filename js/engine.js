@@ -251,7 +251,7 @@ DENTOME.engine = (function () {
       question: q,
       retry: !!retry,
       choices: shuffle(q.choices.map(function (text, i) { return { text: text, right: i === 0, removed: false }; })),
-      limit: (trip.rank.timeLimit[trip.workshop] + extra) * (examRule(trip).timeRatio || 1),
+      limit: (trip.rank.timeLimit[trip.workshop] + extra + (trip.gradeSeconds || 0)) * (examRule(trip).timeRatio || 1),
       baseAdd: 0, mult: 1, repeat: 0, penalty: 1,   // この問題で使ったカードの効果
       cards: []
     };

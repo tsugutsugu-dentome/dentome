@@ -29,7 +29,7 @@
   if (my.rank >= openRanks()) my.rank = 0;
 
   // ---------- 文字の見え方 ----------
-  // 学年に合わせて、文字の見え方だけを変える（問題や難しさは変えない）。右上の「もじ」でいつでも変えられる
+  // 学年に合わせて、文字の見え方と制限時間を変える（問題やノルマは変えない）。右上の「もじ」でいつでも変えられる
   // how = "kana"（ひらがなだけ）・"ruby"（漢字にふりがな）・"kanji"（ふりがななし）、big = 読む文字を大きくする
   const GRADES = [
     { id: "low", name: "1・2ねんせい", about: "ひらがなだけ・おおきい もじ", how: "kana", big: true },
@@ -48,16 +48,24 @@
     document.body.classList.toggle("big-text", !!g.big);
     my.ruby = g.how !== "kanji";
   }
+  // 学年で制限時間に足す秒数（data/balance.js の gradeTime）
+  function gradeSeconds() { return (B.gradeTime || {})[gradeOf(my.grade).id] || 0; }
   function setGrade(id) {
     my.grade = gradeOf(id).id;
     SAVE.commit();
     applyGrade();
   }
+  // 学年の説明。「・」のところでだけ行が変わるようにする（「も／じ」のような切れ方をふせぐ）。制限時間をのばす学年は、それも書く
+  function gradeAbout(g) {
+    const sec = (B.gradeTime || {})[g.id];
+    return g.about.split("・").concat(sec ? ["じかん ＋" + sec + "びょう"] : [])
+      .map(function (s, i, a) { return '<span class="nw">' + s + (i < a.length - 1 ? "・" : "") + "</span>"; }).join("<wbr>");
+  }
   // 学年のボタン。それぞれの見え方で見本を出す。attr は押したときの印（data-pick など）
   function gradeChoices(attr) {
     return '<div class="grades">' + GRADES.map(function (g) {
       return '<button class="grade' + (g.big ? " big-text" : "") + (g.id === my.grade ? " on" : "") + '" ' + attr + '="' + g.id + '" type="button" aria-pressed="' + (g.id === my.grade) + '">' +
-        "<b>" + g.name + "</b><small>" + g.about + "</small>" +
+        "<b>" + g.name + "</b><small>" + gradeAbout(g) + "</small>" +
         '<span class="grade-sample">' + DENTOME.text.fixed(GRADE_SAMPLE, g.how) + "</span></button>";
     }).join("") + "</div>";
   }
@@ -855,6 +863,7 @@
   function showHeat(t) { screen.style.setProperty("--heat", Math.min(1, Math.max(0, t.combo - 1) / 8)); }
 
   async function question(flow, t) {
+    t.gradeSeconds = gradeSeconds();     // 学年で足す制限時間（旅の途中で「もじ」から学年を変えても、次の問題から合う）
     const cur = E.nextQuestion(t);
     let rained = false;       // 金粉が降ったら、そのぶん解説を長く見せる
     showHeat(t);
