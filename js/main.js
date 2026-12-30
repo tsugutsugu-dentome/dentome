@@ -29,7 +29,7 @@
   if (my.rank >= openRanks()) my.rank = 0;
 
   // ---------- 文字の見え方 ----------
-  // 学年に合わせて、文字の見え方だけを変える（問題や難しさは変えない）。右上の「もじ」でいつでも変えられる
+  // 学年に合わせて、文字の見え方・制限時間・問題の難しさを変える（ノルマは変えない）。右上の「もじ」でいつでも変えられる
   // how = "kana"（ひらがなだけ）・"ruby"（漢字にふりがな）・"kanji"（ふりがななし）、big = 読む文字を大きくする
   const GRADES = [
     { id: "low", name: "1・2ねんせい", about: "ひらがなだけ・おおきい もじ", how: "kana", big: true },
@@ -48,16 +48,24 @@
     document.body.classList.toggle("big-text", !!g.big);
     my.ruby = g.how !== "kanji";
   }
+  // 学年で制限時間に足す秒数（data/balance.js の gradeTime）
+  function gradeSeconds() { return (B.gradeTime || {})[gradeOf(my.grade).id] || 0; }
   function setGrade(id) {
     my.grade = gradeOf(id).id;
     SAVE.commit();
     applyGrade();
   }
+  // 学年の説明。「・」のところでだけ行が変わるようにする（「も／じ」のような切れ方をふせぐ）。制限時間をのばす学年は、それも書く
+  function gradeAbout(g) {
+    const sec = (B.gradeTime || {})[g.id], easy = ((B.gradeLevel || {})[g.id] || 0) < 0;
+    return g.about.split("・").concat(sec ? ["じかん ＋" + sec + "びょう"] : [], easy ? ["もんだい やさしめ"] : [])
+      .map(function (s, i, a) { return '<span class="nw">' + s + (i < a.length - 1 ? "・" : "") + "</span>"; }).join("<wbr>");
+  }
   // 学年のボタン。それぞれの見え方で見本を出す。attr は押したときの印（data-pick など）
   function gradeChoices(attr) {
     return '<div class="grades">' + GRADES.map(function (g) {
       return '<button class="grade' + (g.big ? " big-text" : "") + (g.id === my.grade ? " on" : "") + '" ' + attr + '="' + g.id + '" type="button" aria-pressed="' + (g.id === my.grade) + '">' +
-        "<b>" + g.name + "</b><small>" + g.about + "</small>" +
+        "<b>" + g.name + "</b><small>" + gradeAbout(g) + "</small>" +
         '<span class="grade-sample">' + DENTOME.text.fixed(GRADE_SAMPLE, g.how) + "</span></button>";
     }).join("") + "</div>";
   }
@@ -124,13 +132,15 @@
     screen.style.animation = "";
   }
 
-  async function banner(flow, title, sub, kind, ms) {
+  // sub は1行の文字か、[1行目, 小さい行, 小さい行…]。stamp は "win" のときのはんこの字（省くと 合格・達成）
+  async function banner(flow, title, sub, kind, ms, stamp) {
     const door = !kind || kind === "master";      // 工房と試験の始まりは、ふすまが閉まって開く
     const el = document.createElement("div");
+    const subs = [].concat(sub);
     el.className = "banner " + (kind || "") + (door ? " door" : "");
     el.innerHTML = (door ? '<i class="leaf"></i><i class="leaf right"></i>' : "") +
-      "<div><h2>" + r(title) + "</h2><p>" + r(sub) + "</p>" +
-      (kind === "win" ? '<span class="stamp" aria-hidden="true">' + (E_PASS === title ? "合格" : "達成") + "</span>" : "") + "</div>";
+      "<div><h2>" + r(title) + "</h2><p>" + r(subs[0]) + "</p>" + subs.slice(1).filter(Boolean).map(function (n) { return '<p class="note">' + r(n) + "</p>"; }).join("") +
+      (kind === "win" ? '<span class="stamp" aria-hidden="true">' + (stamp || (E_PASS === title ? "合格" : "達成")) + "</span>" : "") + "</div>";
     screen.appendChild(el);
     await wait(flow, ms || B.bannerMs);
     if (!door) return el.remove();
@@ -261,7 +271,7 @@
         return '<button class="rank' + (i === my.rank ? " on" : "") + '" data-pick="rank-' + i + '" type="button"><b>' + r(k.name) + "</b>" +
           "<small>" + r("{最高|さいこう} " + num(my.rankBest[i] || 0)) + "</small></button>";
       }).join("") + "</div>" +
-      '<p class="rank-about">' + r(rank.about) + "</p>" +
+      '<p class="rank-about">' + r(rank.about) + (rank.perfectNote ? '<small class="perfect-note">' + r(rank.perfectNote) + "</small>" : "") + "</p>" +
       '<div class="home-btns">' +
       '<button class="big main" data-pick="random" type="button">' + r("ランダムに{旅|たび}に{出|で}る") + "</button>" +
       '<button class="big" data-pick="select" type="button">' + r("{行|い}き{先|さき}を{選|えら}ぶ") + "</button>" +
@@ -724,10 +734,10 @@
     if (exam) {
       S.play("examStart");
       FX.shake($("app"), 8);
-      await banner(flow, name, !t.exam ? "ノルマ " + num(E.quota(t)) + "{点|てん}"
-        : t.exam.name + "：" + (E.bossCanceled(t) ? "{二重焼|にじゅうやき}（{幻|まぼろし}）がルールを{消|け}した！" : t.exam.text), "master", B.examBannerMs);
+      await banner(flow, name, [!t.exam ? "ノルマ " + num(E.quota(t)) + "{点|てん}"
+        : t.exam.name + "：" + (E.bossCanceled(t) ? "{二重焼|にじゅうやき}（{幻|まぼろし}）がルールを{消|け}した！" : t.exam.text)].concat(helpNotes(t)), "master", B.examBannerMs);
     } else {
-      await banner(flow, (t.workshop + 1) + "つ{目|め}の" + stage, "ノルマ " + num(E.quota(t)) + "{点|てん}");
+      await banner(flow, (t.workshop + 1) + "つ{目|め}の" + stage, ["ノルマ " + num(E.quota(t)) + "{点|てん}"].concat(helpNotes(t)));
     }
 
     for (t.number = 0; t.number < B.questionsPerWorkshop; t.number++) {
@@ -738,13 +748,25 @@
     }
 
     if (E.isCleared(t)) {
+      const help = E.clearedByHelp(t);     // ノルマには届かなかったが、助けで通った（"perfect" 全問正解・"oneMiss" 1問まちがえ）
+      const how = help === "perfect" ? "{全問|ぜんもん}{正解|せいかい}" : help === "oneMiss" ? "ノルマ{半分|はんぶん}" : "";
       S.play("quotaClear");
       FX.goldRain(exam ? 90 : 40, exam ? 22 : 15);
-      await banner(flow, exam ? E_PASS : "ノルマ{達成|たっせい}！", num(t.workshopScore) + "{点|てん}", "win");
+      await banner(flow, exam ? E_PASS : how ? how + "で{通過|つうか}！" : "ノルマ{達成|たっせい}！",
+        (how && exam ? how + "で！ " : "") + num(t.workshopScore) + "{点|てん}", "win", 0, exam ? "" : help === "perfect" ? "正" : help === "oneMiss" ? "良" : "");
     } else {
       S.play("quotaFail");
-      await banner(flow, "ノルマに{届|とど}かず…", "あと " + num(E.quota(t) - t.workshopScore) + "{点|てん}", "lose");
+      await banner(flow, "ノルマに{届|とど}かず…", "あと " + num(E.need(t) - t.workshopScore) + "{点|てん}", "lose");
     }
+  }
+
+  // 助け（data/balance.js の段位の perfectQuota・oneMissQuota）を、工房の始まりに小さく知らせる
+  function helpNotes(t) {
+    const p = E.perfectRate(t), m = E.oneMissRate(t), out = [];
+    if (p <= 0) out.push("{全問|ぜんもん}{正解|せいかい}なら、{必|かなら}ず{通過|つうか}");
+    else if (p < 1) out.push("{全問|ぜんもん}{正解|せいかい}なら " + num(Math.floor(E.quota(t) * p)) + "{点|てん}でOK");
+    if (m < 1) out.push("1{問|もん}まちがえても " + num(Math.floor(E.quota(t) * m)) + "{点|てん}でOK");
+    return out;
   }
 
   // ミニゲーム：動く針を、緑のところで止める
@@ -809,7 +831,7 @@
     FX.countUp($("shop-score"), before, t.workshopScore, 350);
     const bar = $("quota-bar");
     bar.style.width = Math.min(100, 100 * t.workshopScore / E.quota(t)) + "%";
-    if (E.isCleared(t) && !bar.classList.contains("full")) {     // ノルマを超えた瞬間
+    if (t.workshopScore >= E.quota(t) && !bar.classList.contains("full")) {     // ノルマを超えた瞬間
       bar.classList.add("full");
       FX.burst(bar.parentNode, 30, 9);
       FX.pop(bar.parentNode, 1.05);
@@ -841,6 +863,8 @@
   function showHeat(t) { screen.style.setProperty("--heat", Math.min(1, Math.max(0, t.combo - 1) / 8)); }
 
   async function question(flow, t) {
+    t.gradeSeconds = gradeSeconds();     // 学年で足す制限時間（旅の途中で「もじ」から学年を変えても、次の問題から合う）
+    t.levelShift = (B.gradeLevel || {})[gradeOf(my.grade).id] || 0;     // 学年で問題を1段やさしくする
     const cur = E.nextQuestion(t);
     let rained = false;       // 金粉が降ったら、そのぶん解説を長く見せる
     showHeat(t);

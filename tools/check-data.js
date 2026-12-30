@@ -111,6 +111,14 @@ B.ranks.forEach((r, i) => {
   if (r.levels.length !== 4 || r.timeLimit.length !== 4) bad(w, 'levels か timeLimit が4つでない');
   textFields(w, r, ['name', 'about']);
 });
+B.ranks.forEach((r, i) => {
+  ['perfectQuota', 'oneMissQuota'].forEach(k => {
+    if (r[k] && (r[k].length !== 4 || r[k].some(x => typeof x !== 'number' || x < 0 || x > 1))) bad('段位 ' + i, k + ' は 0〜1 の数を4つ');
+  });
+  textFields('段位 ' + i, r, ['perfectNote']);
+});
+if (B.gradeTime && ['low', 'mid', 'high', 'jh'].some(k => typeof B.gradeTime[k] !== 'number' || B.gradeTime[k] < 0)) bad('balance', 'gradeTime は low・mid・high・jh の秒数（0以上）');
+if (B.gradeLevel && ['low', 'mid', 'high', 'jh'].some(k => !Number.isInteger(B.gradeLevel[k]))) bad('balance', 'gradeLevel は low・mid・high・jh の整数');
 if (B.rankUpPasses.length !== B.ranks.length - 1) bad('段位', 'rankUpPasses の数が合わない');
 Object.entries(B.systemNames).forEach(([k, v]) => ruby('しくみの説明 ' + k, v));
 // --- ミニゲーム・町 ---

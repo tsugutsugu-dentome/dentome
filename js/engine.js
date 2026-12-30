@@ -178,7 +178,29 @@ DENTOME.engine = (function () {
     const byCity = trip.rank.quotaByCity && trip.rank.quotaByCity[trip.cityId];
     return (byCity || trip.rank.quota)[trip.workshop];
   }
-  function isCleared(trip) { return trip.workshopScore >= quota(trip); }
+  // 工房の問題（ミニゲームもふくめて）を、ぜんぶ出し終えたか
+  function workshopDone(trip) {
+    return trip.workshopAsked + (trip.miniAt.includes(trip.workshop) ? 1 : 0) >= B.questionsPerWorkshop;
+  }
+  // 助けの割合：通るのに要る点の、ノルマに対する割合（0 なら必ず通る。書いていなければ 1 = 助けなし）
+  //   perfectQuota＝その工房の問題に全問正解したとき、oneMissQuota＝1問だけまちがえたとき（時間切れもまちがえに数える）
+  function rateOf(list, trip) { return list && typeof list[trip.workshop] === "number" ? list[trip.workshop] : 1; }
+  function perfectRate(trip) { return rateOf(trip.rank.perfectQuota, trip); }
+  function oneMissRate(trip) { return rateOf(trip.rank.oneMissQuota, trip); }
+  // 工房の問題をぜんぶ出し終えたとき、受けられる助け："perfect"・"oneMiss"・""（ミニゲームは数えない）
+  function helpKind(trip) {
+    if (trip.workshopAsked === 0 || !workshopDone(trip)) return "";
+    const miss = trip.workshopAsked - trip.workshopCorrect;
+    return miss === 0 && perfectRate(trip) < 1 ? "perfect" : miss === 1 && oneMissRate(trip) < 1 ? "oneMiss" : "";
+  }
+  // 通るのに要る点
+  function need(trip) {
+    const k = helpKind(trip);
+    return k ? Math.floor(quota(trip) * (k === "perfect" ? perfectRate(trip) : oneMissRate(trip))) : quota(trip);
+  }
+  function isCleared(trip) { return trip.workshopScore >= need(trip); }
+  // ノルマには届かなかったが、助けで通った："perfect"・"oneMiss"・""
+  function clearedByHelp(trip) { return isCleared(trip) && trip.workshopScore < quota(trip) ? helpKind(trip) : ""; }
 
   function goNextWorkshop(trip) {
     trip.perfectBefore = isPerfect(trip);
@@ -209,7 +231,7 @@ DENTOME.engine = (function () {
     } else {
       // 工房の番号に合う難しさの問題を選ぶ。足りなければ近い難しさから選ぶ
       // 工房を選んで修行しているときは、その工房の工芸の問題だけ。出しきったら、その町のほかの問題、それもなければもう一度
-      const level = trip.rank.levels[trip.workshop];
+      const level = Math.max(1, trip.rank.levels[trip.workshop] + (trip.levelShift || 0));   // 学年で1段やさしくすることがある
       const fresh = function (x) { return x.city === trip.cityId && !trip.usedIds[x.id]; };
       const pool = [
         DENTOME.questions.filter(function (x) { return fresh(x) && (!trip.craft || x.craft === trip.craft); }),
@@ -229,7 +251,7 @@ DENTOME.engine = (function () {
       question: q,
       retry: !!retry,
       choices: shuffle(q.choices.map(function (text, i) { return { text: text, right: i === 0, removed: false }; })),
-      limit: (trip.rank.timeLimit[trip.workshop] + extra) * (examRule(trip).timeRatio || 1),
+      limit: (trip.rank.timeLimit[trip.workshop] + extra + (trip.gradeSeconds || 0)) * (examRule(trip).timeRatio || 1),
       baseAdd: 0, mult: 1, repeat: 0, penalty: 1,   // この問題で使ったカードの効果
       cards: []
     };
@@ -667,7 +689,7 @@ DENTOME.engine = (function () {
     createTrip: createTrip, nextQuestion: nextQuestion, answer: answer, preview: preview,
     coins: coins, isMini: isMini, createMini: createMini, finishMini: finishMini,
     equipItems: equipItems,
-    canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, isExam: isExam, isFinal: isFinal, passedExam: passedExam,
+    canUse: canUse, useCard: useCard, quota: quota, isCleared: isCleared, need: need, perfectRate: perfectRate, oneMissRate: oneMissRate, helpKind: helpKind, clearedByHelp: clearedByHelp, isExam: isExam, isFinal: isFinal, passedExam: passedExam,
     goNextWorkshop: goNextWorkshop, marketOffer: marketOffer, rerollCost: rerollCost, reroll: reroll, wouldSet: wouldSet, take: take
   };
 })();

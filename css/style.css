@@ -124,7 +124,7 @@ button.big:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a1226; fil
 
 /* ---- 行き先 ---- */
 .fly { justify-content: center; }
-.map { position: relative; width: 100%; aspect-ratio: 1; border-radius: 14px; background: url("../assets/map.png") center / cover; border: 3px solid var(--gold); }
+.map { position: relative; width: 100%; aspect-ratio: 1; border-radius: 14px; background: #bfe5f5 url("../assets/map-japan.svg") center / cover; border: 3px solid var(--gold); }
 .pin { position: absolute; transform: translate(-50%, -14px); text-align: center; color: var(--ink); }
 .pin i { display: block; width: 28px; height: 28px; margin: 0 auto 4px; border-radius: 50%; background: #8d7f63; border: 4px solid #fff; }
 .pin b { display: block; padding: 2px 10px; border-radius: 8px; background: #fffaf0; line-height: 1.8; white-space: nowrap; }
@@ -564,6 +564,7 @@ button.reroll:active { transform: translateY(3px); filter: brightness(1.2); }
 .grade.big-text { --fs: var(--fs-big); }        /* 見本は、その学年の大きさで見せる */
 .grade b { font-size: 19px; line-height: 1.7; }
 .grade small { font-size: 13px; line-height: 1.6; color: #c9d2e6; }
+.grade small .nw { white-space: nowrap; }
 .grade-sample { grid-column: 1 / -1; margin-top: 4px; padding: 2px 10px; border-radius: 10px; background: var(--paper); color: var(--ink); font-size: calc(17px * var(--fs)); font-weight: 700; line-height: 1.9; text-align: center; }
 .grade.on { background: linear-gradient(#f3d07c, #d9a743); color: var(--navy-deep); box-shadow: 0 4px 0 #94702a, inset 0 2px 0 #ffeeb8; }
 .grade.on small { color: #4a3510; }
@@ -1065,4 +1066,13 @@ body { background: var(--sky) url("../assets/bg-day-wide.jpg") center bottom / c
   #app.wide .equip-screen .eq-stage { grid-row: 1 / 99; grid-template-columns: 1fr; position: sticky; top: 0; }
   #app.wide .equip-screen .eq-chara { max-height: 46vh; }
   #app.wide .equip-screen > .big, #app.wide .equip-screen > .link { max-width: 520px; width: 100%; justify-self: center; }
+}
+
+/* ---------- 全問正解の助け（2026年12月 第2弾 第6段階）---------- */
+.banner p.note { margin-top: 2px; font-size: calc(15px * var(--fs)); line-height: 2.1; color: #ffe9a8; }
+.rank-about .perfect-note { display: block; margin-top: 2px; font-size: calc(13px * var(--fs)); font-weight: 700; line-height: 1.7; color: #1f6b3a; }
+.rank-about .perfect-note::before { content: "★ "; color: #e0a020; }
+@media (min-width: 700px) and (min-height: 900px) {
+  .banner p.note { font-size: calc(19px * var(--fs)); }
+  .rank-about .perfect-note { font-size: calc(16px * var(--fs)); }
 }
