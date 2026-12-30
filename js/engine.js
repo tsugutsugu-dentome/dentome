@@ -231,7 +231,7 @@ DENTOME.engine = (function () {
     } else {
       // 工房の番号に合う難しさの問題を選ぶ。足りなければ近い難しさから選ぶ
       // 工房を選んで修行しているときは、その工房の工芸の問題だけ。出しきったら、その町のほかの問題、それもなければもう一度
-      const level = trip.rank.levels[trip.workshop];
+      const level = Math.max(1, trip.rank.levels[trip.workshop] + (trip.levelShift || 0));   // 学年で1段やさしくすることがある
       const fresh = function (x) { return x.city === trip.cityId && !trip.usedIds[x.id]; };
       const pool = [
         DENTOME.questions.filter(function (x) { return fresh(x) && (!trip.craft || x.craft === trip.craft); }),

@@ -29,7 +29,7 @@
   if (my.rank >= openRanks()) my.rank = 0;
 
   // ---------- 文字の見え方 ----------
-  // 学年に合わせて、文字の見え方と制限時間を変える（問題やノルマは変えない）。右上の「もじ」でいつでも変えられる
+  // 学年に合わせて、文字の見え方・制限時間・問題の難しさを変える（ノルマは変えない）。右上の「もじ」でいつでも変えられる
   // how = "kana"（ひらがなだけ）・"ruby"（漢字にふりがな）・"kanji"（ふりがななし）、big = 読む文字を大きくする
   const GRADES = [
     { id: "low", name: "1・2ねんせい", about: "ひらがなだけ・おおきい もじ", how: "kana", big: true },
@@ -57,8 +57,8 @@
   }
   // 学年の説明。「・」のところでだけ行が変わるようにする（「も／じ」のような切れ方をふせぐ）。制限時間をのばす学年は、それも書く
   function gradeAbout(g) {
-    const sec = (B.gradeTime || {})[g.id];
-    return g.about.split("・").concat(sec ? ["じかん ＋" + sec + "びょう"] : [])
+    const sec = (B.gradeTime || {})[g.id], easy = ((B.gradeLevel || {})[g.id] || 0) < 0;
+    return g.about.split("・").concat(sec ? ["じかん ＋" + sec + "びょう"] : [], easy ? ["もんだい やさしめ"] : [])
       .map(function (s, i, a) { return '<span class="nw">' + s + (i < a.length - 1 ? "・" : "") + "</span>"; }).join("<wbr>");
   }
   // 学年のボタン。それぞれの見え方で見本を出す。attr は押したときの印（data-pick など）
@@ -864,6 +864,7 @@
 
   async function question(flow, t) {
     t.gradeSeconds = gradeSeconds();     // 学年で足す制限時間（旅の途中で「もじ」から学年を変えても、次の問題から合う）
+    t.levelShift = (B.gradeLevel || {})[gradeOf(my.grade).id] || 0;     // 学年で問題を1段やさしくする
     const cur = E.nextQuestion(t);
     let rained = false;       // 金粉が降ったら、そのぶん解説を長く見せる
     showHeat(t);
