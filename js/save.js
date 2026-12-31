@@ -16,6 +16,8 @@ DENTOME.save = (function () {
     rankMigrated: false,    // 段位ができる前の記録を、段位に引きついだか
     equip: [],       // キャラにそうびしている品物（コレクションの id）
     chara: "boy",    // キャラ（"boy" 男の子・"girl" 女の子）
+    stamps: {},      // 町の探検で集めたスタンプ（町の id → 場所の id のならび）
+    exploreAt: {},   // 町の探検で、キャラがいる場所（町の id → 場所の id。"start" は駅）
     trainTime: 3,    // 工房で修行するときの長さ（1=工房1つ 3=工房3つ 5=親方の試験まで）
     grade: "",       // 文字の見え方（"low"=1・2年生 "mid"=3・4年生 "high"=5・6年生 "jh"=中学生）。"" はまだ選んでいない
     ruby: true, sound: true, volume: 0.7

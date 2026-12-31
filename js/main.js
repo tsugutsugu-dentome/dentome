@@ -495,13 +495,15 @@
           '<div class="zk-crafts">' + crafts.map(function (c) {
             return '<button class="zk-craft" data-pick="craft-' + c.id + '" type="button"><img src="' + attr(c.collection[0].image) + '" alt=""><b>' + r(c.name) + "</b></button>";
           }).join("") + "</div>" +
-          '<button class="ws-link zk-more" data-pick="info-' + city.id + '" type="button">' + r(city.name + "のことをもっと{知|し}る") + "</button></section>";
+          '<button class="ws-link zk-more" data-pick="info-' + city.id + '" type="button">' + r(city.name + "のことをもっと{知|し}る") + "</button>" +
+          (exploreOf(city.id) ? '<button class="ws-link zk-more zk-explore" data-pick="explore-' + city.id + '" type="button">' + r(city.name + "を{探検|たんけん}する（スタンプラリー）") + "</button>" : "") + "</section>";
       }).join("") +
       '<button class="link" data-pick="back" type="button">もどる</button>', "choose zukan wide");
     const b = await waitPick(flow);
     S.play("tap");
     if (b.dataset.pick === "back") return run(choose);
     if (b.dataset.pick.startsWith("info-")) return run(cityInfo, { cityId: b.dataset.pick.slice(5), back: "zukan" });
+    if (b.dataset.pick.startsWith("explore-")) return run(explore, { cityId: b.dataset.pick.slice(8), back: "zukan" });
     run(craftPage, { craftId: b.dataset.pick.slice(6), back: "zukan" });
   }
 
@@ -555,6 +557,7 @@
         return '<button class="ws-link zk-ws" data-pick="ws-' + w.id + '" type="button">' + r(w.name) + "</button>";
       }).join("") + "</section>" : "") +
       (facts.length ? '<section class="zk-sec"><h2>' + r("{豆知識|まめちしき}") + "</h2>" + factList(facts) + "</section>" : "") +
+      (exploreOf(city.id) ? exploreButton(city.id) : "") +
       (city.open && !city.bonus ? '<button class="big main" data-pick="go" type="button">' + r(city.name + "へ{旅|たび}に{出|で}る") + "</button>"
         : city.bonus ? '<p class="zk-note">' + r("{福引|ふくび}きの{金|きん}の{玉|たま}（{招待状|しょうたいじょう}）で{行|い}けるよ") + "</p>" : "") +
       '<button class="link" data-pick="back" type="button">もどる</button>', "choose city-info wide");
@@ -562,8 +565,204 @@
     S.play("tap");
     if (b.dataset.pick === "back") return goBack(arg.back);
     if (b.dataset.pick === "go") return run(cityScreen, city.id);
+    if (b.dataset.pick === "explore") return run(explore, { cityId: city.id, back: "cityinfo-" + city.id });
     if (b.dataset.pick.startsWith("ws-")) return run(workshopScreen, b.dataset.pick.slice(3));
     run(craftPage, { craftId: b.dataset.pick.slice(6), back: "cityinfo-" + city.id });
+  }
+
+  // ---------- 町の探検（スタンプラリー。data/explore.js）----------
+  // 町の絵地図の上を、キャラが道を歩いて工房や名所をめぐる。場所で豆知識を読み、クイズに正解するとスタンプとコインがもらえる。
+  // まちがえても、何度でもえらび直せる（まちがいを正解あつかいにはしない）。スタンプは1つの場所に1回だけ
+  function exploreOf(cityId) { return (DENTOME.explore || {})[cityId]; }
+  function stampsOf(cityId) { return (my.stamps || {})[cityId] || []; }
+  function exploreButton(cityId) {
+    const T = exploreOf(cityId);
+    return '<button class="big green two-line" data-pick="explore" type="button">' + r("{町|まち}を{探検|たんけん}する") +
+      "<small>" + r("スタンプラリー " + stampsOf(cityId).length + "/" + T.spots.length) + "</small></button>";
+  }
+  function questionOf(id) { return DENTOME.questions.find(function (q) { return q.id === id; }); }
+  function exploreNode(T, id) {
+    if (Array.isArray(id)) return { x: id[0], y: id[1] };
+    return id === "start" ? T.start : T.spots.find(function (s) { return s.id === id; });
+  }
+  // 道に沿って a から b へ行くときに通る点（道は1周つながっているので、近いほうの向きに歩く）
+  function explorePath(T, a, b) {
+    const R = T.route, n = R.length, ia = R.indexOf(a), ib = R.indexOf(b);
+    const fwd = (ib - ia + n) % n, back = (ia - ib + n) % n, step = fwd <= back ? 1 : -1, count = Math.min(fwd, back), pts = [];
+    for (let k = 0; k <= count; k++) pts.push(exploreNode(T, R[(ia + step * k + n * 2) % n]));
+    return pts;
+  }
+  const SNOW_ICON = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#d6eef9"/><path d="M0 44 Q16 34 32 42 T64 38 V64 H0Z" fill="#fff"/>' +
+    '<g stroke="#4f9fd3" stroke-width="3.5" stroke-linecap="round"><line x1="32" y1="8" x2="32" y2="34"/><line x1="20.7" y1="14.5" x2="43.3" y2="27.5"/><line x1="20.7" y1="27.5" x2="43.3" y2="14.5"/></g></svg>';
+  function spotPic(spot) { return spot.image === "snow" ? SNOW_ICON : '<img src="' + attr(spot.image) + '" alt="">'; }
+  // 町の絵地図（オリジナルの絵。本当の場所や道の形とはちがう）
+  function exploreArt(cityId, T) {
+    const pts = T.route.map(function (id) { return exploreNode(T, id); });
+    const road = pts.map(function (p) { return p.x + "," + p.y; }).join(" ");
+    const tree = function (x, y, s) { return '<circle cx="' + x + '" cy="' + y + '" r="' + (s || 2.2) + '" fill="#6fae58"/><circle cx="' + (x - 0.6) + '" cy="' + (y - 0.7) + '" r="' + ((s || 2.2) * 0.45) + '" fill="#8fcf72"/>'; };
+    const house = function (x, y, c) { return '<rect x="' + (x - 2.4) + '" y="' + (y - 1.6) + '" width="4.8" height="3.6" rx="0.6" fill="#fbf6ea"/><path d="M' + (x - 3) + " " + (y - 1.4) + " L" + x + " " + (y - 4) + " L" + (x + 3) + " " + (y - 1.4) + 'Z" fill="' + (c || "#d9774f") + '"/>'; };
+    let deco = "";
+    if (cityId === "kofu") {
+      deco = '<path d="M0 0 H100 V22 L92 12 L84 24 L74 9 L64 22 L56 6 L48 20 L38 7 L28 22 L18 10 L8 24 L0 14Z" fill="#8cbd73"/>' +
+        '<path d="M56 6 L60 12 L52 12Z M38 7 L42 12 L34 12Z M74 9 L78 14 L70 14Z" fill="#f4f7f0"/>' +
+        '<path d="M-2 40 C 14 46, 10 62, 30 70 S 40 96, 46 104" fill="none" stroke="#8fd0ee" stroke-width="4.5" stroke-linecap="round"/>' +
+        '<path d="M-2 40 C 14 46, 10 62, 30 70 S 40 96, 46 104" fill="none" stroke="#c4e8f7" stroke-width="1.4" stroke-linecap="round"/>' +
+        [[44, 54], [56, 54], [44, 67], [57, 67], [62, 60]].map(function (p) { return house(p[0], p[1]); }).join("") +
+        [42, 46, 50, 54, 58, 62].map(function (x) { return [84, 89, 94].map(function (y) { return '<circle cx="' + x + '" cy="' + y + '" r="1.3" fill="#8e5aa8"/>'; }).join(""); }).join("") +
+        [[8, 30], [12, 86], [30, 50], [66, 44], [92, 86], [88, 40], [34, 90], [68, 74]].map(function (p) { return tree(p[0], p[1]); }).join("");
+    } else {
+      deco = '<path d="M100 0 V100 H92 L86 84 L94 70 L84 56 L92 42 L82 28 L90 16 L80 4 L70 0Z" fill="#8cbd73"/>' +
+        '<path d="M0 0 H70 L62 10 L52 4 L42 12 L30 3 L20 11 L8 4 L0 10Z" fill="#9ccb80"/>' +
+        '<path d="M62 -2 C 58 20, 66 34, 60 50 S 58 80, 64 104" fill="none" stroke="#8fd0ee" stroke-width="4.5" stroke-linecap="round"/>' +
+        '<path d="M62 -2 C 58 20, 66 34, 60 50 S 58 80, 64 104" fill="none" stroke="#c4e8f7" stroke-width="1.4" stroke-linecap="round"/>' +
+        [[34, 52], [46, 52], [34, 66], [47, 65]].map(function (p) { return house(p[0], p[1]); }).join("") +
+        '<rect x="8" y="76" width="12" height="8" rx="1" fill="#c9ced8"/><rect x="16" y="70" width="2.4" height="8" fill="#aab1bf"/>' +
+        '<ellipse cx="44" cy="92" rx="12" ry="5" fill="#ffffff"/><ellipse cx="58" cy="93" rx="9" ry="4" fill="#f4fbff"/>' +
+        [[10, 22], [26, 26], [44, 30], [74, 72], [30, 94], [6, 48], [52, 72], [76, 92]].map(function (p) { return tree(p[0], p[1]); }).join("");
+    }
+    return '<svg class="ex-art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="100" fill="#cfe6a8"/>' + deco +
+      '<polygon points="' + road + '" fill="none" stroke="#e7d39f" stroke-width="5" stroke-linejoin="round"/>' +
+      '<polygon points="' + road + '" fill="none" stroke="#f6e8c2" stroke-width="3.6" stroke-linejoin="round"/>' +
+      '<polygon points="' + road + '" fill="none" stroke="#ffffff" stroke-width="0.5" stroke-dasharray="1.6 1.8" stroke-linejoin="round"/></svg>';
+  }
+  function exploreBook(T, cityId) {
+    const have = stampsOf(cityId), ex = B.explore || {};
+    return '<h2>' + r("スタンプ{帳|ちょう}") + " <b>" + have.length + "/" + T.spots.length + "</b></h2>" +
+      '<div class="ex-stamps">' + T.spots.map(function (s) {
+        const on = have.includes(s.id);
+        return '<div class="ex-stamp' + (on ? " on" : "") + '"><span class="ex-mark">' + (on ? spotPic(s) : "") + "</span><small>" + r(s.short || s.name) + "</small></div>";
+      }).join("") + "</div>" +
+      '<p class="ex-rule">' + r("スタンプ1つでコイン" + (ex.stampCoins || 0) + "{枚|まい}。ぜんぶ{集|あつ}めるとコイン" + (ex.completeCoins || 0) + "{枚|まい}") + "</p>" +
+      '<p class="ex-coins">' + r("{持|も}っているコイン") + " " + coinTag(my.coins) + "</p>";
+  }
+  async function explore(flow, arg) {
+    const T = exploreOf(arg.cityId), city = DENTOME.cities.find(function (c) { return c.id === arg.cityId; });
+    S.bgm("bgmTitle");
+    my.exploreAt = my.exploreAt || {};
+    let at = my.exploreAt[city.id];
+    if (at !== "start" && !T.spots.some(function (s) { return s.id === at; })) at = "start";
+    const here = exploreNode(T, at);
+    place.innerHTML = r(city.name) + "<small>" + r("{町|まち}の{探検|たんけん}") + "</small>";
+    show(
+      '<h1 class="heading">' + r(city.name + "を{探検|たんけん}しよう") + "<small>" + r("{行|い}きたい{場所|ばしょ}をタップしよう") + "</small></h1>" +
+      '<div class="ex-map" id="ex-map">' + exploreArt(city.id, T) +
+        '<div class="ex-start" style="left:' + T.start.x + "%;top:" + T.start.y + '%"><i></i><b>' + r(T.start.name) + "</b></div>" +
+        T.spots.map(function (s) {
+          return '<button class="ex-spot' + (stampsOf(city.id).includes(s.id) ? " done" : "") + '" id="ex-' + s.id + '" data-pick="spot-' + s.id + '" type="button" style="left:' + s.x + "%;top:" + s.y + '%">' +
+            '<span class="ex-ico">' + spotPic(s) + "</span><b>" + r(s.short || s.name) + "</b></button>";
+        }).join("") +
+        '<div class="ex-walker" id="ex-walker" style="left:' + here.x + "%;top:" + here.y + '%">' + charaHtml("ex-chara") + "</div>" +
+      "</div>" +
+      '<section class="ex-book" id="ex-book">' + exploreBook(T, city.id) + "</section>" +
+      '<button class="link" data-pick="back" type="button">もどる</button>', "choose explore wide");
+    for (;;) {
+      const b = await waitPick(flow);
+      const pick = b.dataset.pick;
+      if (pick === "back") { S.play("tap"); return goBack(arg.back); }
+      const spot = T.spots.find(function (s) { return pick === "spot-" + s.id; });
+      if (!spot) continue;
+      S.play("tap");
+      if (at !== spot.id) {
+        await walkTo(flow, T, at, spot.id);
+        at = spot.id; my.exploreAt[city.id] = at; SAVE.commit();
+      }
+      const res = await spotCard(flow, T, city, spot);
+      if (res === "workshop") return run(workshopScreen, spot.workshop);
+      $("ex-book").innerHTML = exploreBook(T, city.id);
+      T.spots.forEach(function (s) { $("ex-" + s.id).classList.toggle("done", stampsOf(city.id).includes(s.id)); });
+    }
+  }
+  // キャラが道を歩く（1.5秒以内。タップで早送り）
+  async function walkTo(flow, T, from, to) {
+    const pts = explorePath(T, from, to), el = $("ex-walker");
+    if (!el || pts.length < 2) return;
+    const d = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y); };
+    let len = 0;
+    for (let i = 1; i < pts.length; i++) len += d(pts[i - 1], pts[i]);
+    const ms = Math.min((B.explore || {}).walkMs || 1200, 300 + len * 6);
+    let acc = 0;
+    const frames = pts.map(function (p, i) { if (i) acc += d(pts[i - 1], p); return { left: p.x + "%", top: p.y + "%", offset: len ? acc / len : 1 }; });
+    el.classList.add("walking");
+    const anim = el.animate ? el.animate(frames, { duration: ms, easing: "linear", fill: "forwards" }) : null;
+    await wait(flow, ms);
+    const last = pts[pts.length - 1];
+    el.style.left = last.x + "%"; el.style.top = last.y + "%";
+    if (anim) anim.cancel();
+    el.classList.remove("walking");
+  }
+  // 場所の札：豆知識 → クイズ → スタンプ
+  async function spotCard(flow, T, city, spot) {
+    const q = questionOf(spot.quiz), ex = B.explore || {};
+    const facts = spot.facts.map(function (id) { return (questionOf(id) || {}).detail; }).filter(Boolean);
+    const order = [0, 1, 2, 3];
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const k = order[i]; order[i] = order[j]; order[j] = k; }
+    let had = stampsOf(city.id).includes(spot.id), quiz = !had, replay = had, solved = false, msg = "", missed = [];
+    const wrap = document.createElement("div");
+    wrap.className = "ex-card-wrap";
+    wrap.style.top = screen.scrollTop + "px";
+    screen.appendChild(wrap);
+    screen.style.overflowY = "hidden";
+    const paint = function () {
+      wrap.innerHTML = '<div class="ex-card">' +
+        '<div class="ex-card-head"><span class="ex-ico lg">' + spotPic(spot) + "</span><h2>" + r(spot.name) + "</h2>" +
+          (had ? '<span class="ex-mark small on">' + spotPic(spot) + "</span>" : "") + "</div>" +
+        facts.map(function (f) { return '<p class="ex-fact">' + r(f) + "</p>"; }).join("") +
+        (quiz ? '<div class="ex-quiz"><p class="ex-q-lead">' + r(replay ? "クイズにもう{一度|いちど}ちょうせん" : "クイズに{答|こた}えて、スタンプをもらおう！") + "</p>" +
+          '<p class="ex-q">' + r(q.q) + "</p>" +
+          '<div class="ex-answers">' + order.map(function (k) {
+            const ok = solved && k === 0, ng = missed.includes(k);
+            return '<button class="ex-ans' + (ok ? " ok" : "") + (ng ? " ng" : "") + '" ' + (solved || ng ? "disabled " : "") + 'data-pick="ans-' + k + '" type="button">' + r(q.choices[k]) + "</button>";
+          }).join("") + "</div>" +
+          (msg ? '<div class="ex-msg' + (solved ? " good" : "") + '">' + msg + "</div>" : "") + "</div>"
+          : "") +
+        '<div class="ex-card-btns">' +
+          (!quiz && had ? '<button class="big" data-pick="again" type="button">' + r("クイズにもう{一度|いちど}ちょうせん") + "</button>" : "") +
+          (spot.workshop ? '<button class="big green" data-pick="ws" type="button">' + r("この{工房|こうぼう}へ{行|い}く") + "</button>" : "") +
+          '<button class="big cream" data-pick="close" type="button">' + r("とじる") + "</button>" +
+        "</div></div>";
+    };
+    paint();
+    for (;;) {
+      const b = await waitPick(flow);
+      const pick = b.dataset.pick;
+      if (pick === "close" || pick === "ws") {
+        S.play("tap");
+        wrap.remove(); screen.style.overflowY = "";
+        return pick === "ws" ? "workshop" : "";
+      }
+      if (pick === "again") { S.play("tap"); quiz = true; replay = true; solved = false; missed = []; msg = ""; paint(); continue; }
+      if (!pick.startsWith("ans-") || solved) continue;
+      const k = Number(pick.slice(4));
+      if (k !== 0) {
+        S.play("wrong");
+        missed.push(k);
+        msg = "<p>" + r("ちがうみたい。{上|うえ}の{文|ぶん}を{読|よ}んで、もう{一度|いちど}えらんでね") + "</p>";
+        paint();
+        continue;
+      }
+      S.play("correct");
+      solved = true;
+      msg = "<p>" + r(q.explain || "") + "</p>";
+      if (!had) {
+        my.stamps = my.stamps || {};
+        const list = my.stamps[city.id] = stampsOf(city.id).concat([spot.id]);
+        let gain = ex.stampCoins || 0;
+        const complete = list.length === T.spots.length;
+        if (complete) gain += ex.completeCoins || 0;
+        my.coins += gain;
+        SAVE.commit();
+        had = true;
+        msg = '<p class="ex-got">' + r("スタンプをもらった！") + (gain ? ' <span class="ex-gain">+' + coinTag(complete ? gain - (ex.completeCoins || 0) : gain) + "</span>" : "") + "</p>" +
+          (complete ? '<p class="ex-got">' + r("スタンプ{帳|ちょう}がいっぱいになった！") + ' <span class="ex-gain">+' + coinTag(ex.completeCoins || 0) + "</span></p>" : "") +
+          "<p>" + r(q.explain || "") + "</p>";
+        paint();
+        const mark = wrap.querySelector(".ex-mark");
+        if (mark) mark.classList.add("pop");
+        setTimeout(function () { if (flow.alive()) { S.play(complete ? "quotaClear" : "coin"); if (complete) FX.goldRain(60, 18); } }, 250);
+        continue;
+      }
+      paint();
+    }
   }
 
   // ---------- 町と工房 ----------
@@ -583,12 +782,14 @@
           '<em class="ws-go">' + r("{行|い}く") + "</em></button>";
       }).join("") + "</div>" +
       '<button class="big two-line" data-pick="all" type="button">' + r("{工房|こうぼう}を{選|えら}ばずに{旅|たび}に{出|で}る") + "<small>" + r(city.name + "の{工芸|こうげい}をぜんぶまわる") + "</small></button>" +
+      (exploreOf(cityId) ? exploreButton(cityId) : "") +
       '<button class="big purple" data-pick="info" type="button">' + r(city.name + "のことをもっと{知|し}る") + "</button>" +
       '<button class="link" data-pick="back" type="button">もどる</button>', "choose city wide");
     const b = await waitPick(flow);
     S.play("tap");
     if (b.dataset.pick === "back") return run(choose);
     if (b.dataset.pick === "info") return run(cityInfo, { cityId: cityId, back: "city-" + cityId });
+    if (b.dataset.pick === "explore") return run(explore, { cityId: cityId, back: "city-" + cityId });
     if (b.dataset.pick === "all") return run(trip, cityId);
     run(workshopScreen, b.dataset.pick.slice(3));
   }
