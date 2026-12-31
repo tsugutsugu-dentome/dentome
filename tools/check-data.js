@@ -157,6 +157,30 @@ D.crafts.forEach(c => c.collection.forEach(i => {
 }));
 if (!B.equipSlots || typeof B.equipSlots.base !== 'number') bad('balance', 'equipSlots がない');
 
+// --- 町の探検（data/explore.js）---
+Object.entries(D.explore || {}).forEach(([cityId, T]) => {
+  const w = '探検 ' + cityId;
+  if (!D.cities.some(c => c.id === cityId)) bad(w, '町が見つからない');
+  textFields(w + ' start', T.start, ['name']);
+  const ids = new Set(['start']);
+  T.spots.forEach(s => {
+    const ws = w + ' ' + s.id;
+    if (ids.has(s.id)) bad(ws, 'id が重なっている'); ids.add(s.id);
+    textFields(ws, s, ['name'].concat(s.short ? ['short'] : []));
+    if (s.image !== 'snow' && !exists(s.image)) bad(ws, '絵のファイルがない：' + s.image);
+    if (s.workshop && !(D.workshops || []).some(x => x.id === s.workshop)) bad(ws, '工房が見つからない：' + s.workshop);
+    const q = D.questions.find(x => x.id === s.quiz);
+    if (!q) bad(ws, 'クイズの問題が見つからない：' + s.quiz);
+    else if (q.city !== cityId) bad(ws, 'クイズの問題が別の町：' + s.quiz);
+    (s.facts || []).forEach(id => { const f = D.questions.find(x => x.id === id); if (!f || !f.detail) bad(ws, '豆知識（問題のくわしい説明）が見つからない：' + id); });
+    [s.x, s.y].forEach(v => { if (!(v >= 0 && v <= 100)) bad(ws, '位置は 0〜100'); });
+  });
+  const onRoute = T.route.filter(r => typeof r === 'string');
+  ids.forEach(id => { if (!onRoute.includes(id)) bad(w, '道（route）に入っていない場所：' + id); });
+  onRoute.forEach(id => { if (!ids.has(id)) bad(w, '道（route）に知らない場所：' + id); });
+});
+if (D.explore && !(B.explore && typeof B.explore.stampCoins === 'number')) bad('balance', 'explore（スタンプのコイン）がない');
+
 // --- 協力してくれる工房（data/workshops.js）---
 (D.workshops || []).forEach(w => {
   const where = '工房 ' + w.id;

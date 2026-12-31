@@ -96,6 +96,8 @@ DENTOME.balance = {
   // --- コレクション ---
   // そうびできる数：はじめ base。開いた段位1つにつき perRank ふえる。コレクションを全部集めると allCollected ふえる
   equipSlots: { base: 1, perRank: 1, allCollected: 1 },
+  // 町の探検（スタンプラリー。data/explore.js）：スタンプ1つでもらえるコイン・町のスタンプをぜんぶ集めたときのコイン・歩く時間の上限（ミリ秒）
+  explore: { stampCoins: 5, completeCoins: 50, walkMs: 1200 },
   collectMult: 0.07,                  // 集めた工芸品1つにつき、倍率に足す数（18個全部で +1.26）
 
   // --- コイン ---
