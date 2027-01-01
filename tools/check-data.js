@@ -181,12 +181,20 @@ Object.entries(D.explore || {}).forEach(([cityId, T]) => {
 });
 if (D.explore && !(B.explore && typeof B.explore.stampCoins === 'number')) bad('balance', 'explore（スタンプのコイン）がない');
 
+// --- 工芸のページのボタン（data/crafts.js の links）---
+D.crafts.forEach(c => (c.links || []).forEach(l => {
+  textFields('工芸 ' + c.id + ' links', l, ['name']);
+  if (!/^https:\/\/[^\s"'<>]+$/.test(l.url || '')) bad('工芸 ' + c.id, 'links のアドレスの形がおかしい（https:// から）：' + l.url);
+}));
+
 // --- 協力してくれる工房（data/workshops.js）---
 (D.workshops || []).forEach(w => {
   const where = '工房 ' + w.id;
   if (!D.cities.some(c => c.id === w.city)) bad(where, '町がない：' + w.city);
   if (!D.crafts.some(c => c.id === w.craft)) bad(where, '工芸がない：' + w.craft);
-  textFields(where, w, ['name', 'lead', 'about']);
+  textFields(where, w, ['name', 'lead', 'about'].concat(w.homepageName ? ['homepageName'] : []));
+  (w.links || []).forEach(l => { textFields(where + ' links', l, ['name']); if (!/^https:\/\/[^\s"'<>]+$/.test(l.url || '')) bad(where, 'links のアドレスの形がおかしい（https:// から）：' + l.url); });
+  (w.source || []).forEach(u => { if (!/^https?:\/\//.test(u)) bad(where, 'source のアドレスの形がおかしい：' + u); });
   if (D.questions.filter(q => q.craft === w.craft).length < 16) bad(where, 'この工芸の問題が少ない（修行で同じ問題がすぐ出る）：' + D.questions.filter(q => q.craft === w.craft).length + '問');
   [w.icon].concat(w.photos || []).filter(Boolean).forEach(f => { if (!exists(f)) bad(where, '絵のファイルがない：' + f); });
   if (w.homepage && !/^https?:\/\/[^\s"'<>]+$/.test(w.homepage)) bad(where, 'ホームページのアドレスの形がおかしい：' + w.homepage);

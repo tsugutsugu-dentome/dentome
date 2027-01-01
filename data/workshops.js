@@ -6,7 +6,9 @@
 //   about    = 工房の画面の「この工房について」（空なら、工芸の説明を出す）
 //   photos   = 写真（"assets/〇〇.jpg"。1枚目を大きく出す）。届くまでは、工芸の絵を出す
 //   icon     = 写真がないときに出す絵
-//   homepage = ホームページのアドレス（https:// から）
+//   source   = about（この工房について）の文のもとにしたページ（ゲームには出ない。確かめるため）
+//   homepage = ホームページのアドレス（https:// から）。homepageName = ボタンの名前（省くと「ホームページ」）
+//   links    = そのほかのページ：{ name: "ボタンの名前", url: "https://..." }（工房の画面にボタンが並ぶ）
 //   videos   = YouTube の動画：{ title: "動画の名前", url: "https://www.youtube.com/watch?v=..." }
 window.DENTOME = window.DENTOME || {};
 DENTOME.workshops = [
@@ -14,12 +16,16 @@ DENTOME.workshops = [
     id: "tsuchiya-kasho",
     city: "kofu",
     craft: "koshu-crystal",
-    name: "{土屋華章製作所|つちやかしょうせいさくしょ}",
+    name: "{土屋華章製作所|つちやかしょうせいさくじょ}",
     lead: "{水晶|すいしょう}を{彫|ほ}って{作品|さくひん}に{仕上|しあ}げる、{職人|しょくにん}の{工房|こうぼう}へ{行|い}こう！",
-    about: "",
+    about: "1821{年|ねん}（{江戸|えど}{時代|じだい}）に{始|はじ}まった、200{年|ねん}{以上|いじょう}の{歴史|れきし}がある{工房|こうぼう}です。{甲府|こうふ}で、{水晶|すいしょう}や{宝石|ほうせき}を{加工|かこう}する{技|わざ}を{受|う}けついできました。" +
+      "{甲州水晶貴石細工|こうしゅうすいしょうきせきざいく}の{伝統|でんとう}{工芸士|こうげいし}が、{天然|てんねん}の{石|いし}の{美|うつく}しさを{生|い}かして、{一|ひと}つひとつていねいに{作品|さくひん}を{作|つく}っています。" +
+      "{工房|こうぼう}の{見学|けんがく}や、{職人|しょくにん}に{教|おそ}わって{水晶|すいしょう}の{加工|かこう}を{体験|たいけん}できる{体験|たいけん}{工房|こうぼう}もあります（どちらも{予約|よやく}が{必要|ひつよう}です）。",
+    source: ["https://kofu-tourism.com/spot/index.php?p=331", "https://www.tsuchiyakasho.jp/"],
     photos: [],
     icon: "assets/item-crystal-dragon.png",
-    homepage: "",
+    homepage: "https://www.tsuchiyakasho.jp/",
+    links: [{ name: "{甲府|こうふ}{観光|かんこう}ナビ（{甲府市|こうふし}{観光|かんこう}{協会|きょうかい}）", url: "https://kofu-tourism.com/spot/index.php?p=331" }],
     videos: []
   },
   {
@@ -28,10 +34,14 @@ DENTOME.workshops = [
     craft: "koshu-crystal",
     name: "{詫間宝石彫刻|たくまほうせきちょうこく}",
     lead: "{美|うつく}しい{宝石|ほうせき}を{彫|ほ}り{上|あ}げる、{職人|しょくにん}の{技|わざ}を{見|み}に{行|い}こう！",
-    about: "",
+    about: "{宝石|ほうせき}や{石|いし}に{彫刻|ちょうこく}をして、みがき{上|あ}げる{工房|こうぼう}です。{二代目|にだいめ}の{詫間康二|たくまこうじ}さんは、{家|いえ}の{仕事|しごと}をついだ{伝統|でんとう}{工芸士|こうげいし}です。" +
+      "{丸|まる}い{玉|たま}に{桜|さくら}の{模様|もよう}を{彫|ほ}って、{別|べつ}の{色|いろ}の{石|いし}をぴったりうめこむ{作品|さくひん}など、かたいめのうを{使|つか}った{細|こま}かい{作品|さくひん}も{作|つく}っています。" +
+      "ジュエリーのほか、{大|おお}きな{置物|おきもの}も{作|つく}っています。",
+    source: ["https://www.pref.yamanashi.jp/shokuninryugi/shokunin/story0002.html"],
     photos: [],
     icon: "assets/item-crystal-necklace.png",
-    homepage: "",
+    homepage: "https://www.pref.yamanashi.jp/shokuninryugi/shokunin/story0002.html",
+    homepageName: "{山梨県|やまなしけん}の{職人|しょくにん}{紹介|しょうかい}ページ",
     videos: []
   }
 ];

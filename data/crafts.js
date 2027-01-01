@@ -19,6 +19,7 @@ DENTOME.crafts = [
     tags: ["石"],
     description: "{水晶|すいしょう}などの{天然|てんねん}の{石|いし}に{彫刻|ちょうこく}をし、ていねいにみがいて{作品|さくひん}に{仕上|しあ}げる{工芸|こうげい}です。{約|やく}1,100{年|ねん}{前|まえ}に{水晶|すいしょう}が{見|み}つかったことが{始|はじ}まりとされています。",
     source: "https://www.pref.yamanashi.jp/shouko/kogyo/densan/suisyo_01.html",
+    links: [{ name: "{山梨県|やまなしけん}のくわしいページ（やまなしの{美技|びぎ}）", url: "https://www.pref.yamanashi.jp/shouko/kogyo/densan/suisyo_01.html" }],   // 図鑑の工芸のページに出すボタン
     collection: [
       { id: "crystal-dragon", name: "{水晶|すいしょう}の{龍|りゅう}の{彫刻|ちょうこく}", price: 20, image: "assets/item-crystal-dragon.png", gift: { unlock: "t-crystal-sandan" }, equip: { part: "pal", effect: { type: "craftMultAdd", add: 0.3 } } },
       { id: "crystal-koro", name: "{水晶|すいしょう}の{香炉|こうろ}", price: 40, image: "assets/item-crystal-koro.png", gift: { unlock: "c-crystal-kongosha" }, equip: { part: "hand", effect: { type: "craftMultAdd", add: 0.6 } } },

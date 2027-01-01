@@ -12,7 +12,7 @@ DENTOME.explore = {
     spots: [
       { id: "shousenkyo", name: "{昇仙峡|しょうせんきょう}のおくの{山|やま}", short: "{昇仙峡|しょうせんきょう}", x: 50, y: 13, image: "assets/treasure-crystal-sandan.png",
         facts: ["kofu-001"], quiz: "kofu-001" },
-      { id: "tsuchiya", name: "{土屋華章製作所|つちやかしょうせいさくしょ}", x: 76, y: 34, image: "assets/item-crystal-dragon.png", workshop: "tsuchiya-kasho",
+      { id: "tsuchiya", name: "{土屋華章製作所|つちやかしょうせいさくじょ}", x: 76, y: 34, image: "assets/item-crystal-dragon.png", workshop: "tsuchiya-kasho",
         facts: ["kofu-002"], quiz: "kofu-002" },
       { id: "takuma", name: "{詫間宝石彫刻|たくまほうせきちょうこく}", x: 24, y: 34, image: "assets/item-crystal-necklace.png", workshop: "takuma",
         facts: ["kofu-043"], quiz: "kofu-043" },

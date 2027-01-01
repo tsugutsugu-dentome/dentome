@@ -531,7 +531,9 @@
         return '<button class="ws-link zk-ws" data-pick="ws-' + w.id + '" type="button">' + r(w.name) + "</button>";
       }).join("") + "</section>" : "") +
       (factsOf(function (d) { return d.craft === c.id; }).length ? '<section class="zk-sec"><h2>' + r("{豆知識|まめちしき}") + "</h2>" + factList(factsOf(function (d) { return d.craft === c.id; })) + "</section>" : "") +
+      (extLinkButtons(c.links) ? '<section class="zk-sec"><h2>' + r("もっと{調|しら}べる") + '</h2><div class="ws-links">' + extLinkButtons(c.links) + "</div></section>" : "") +
       '<button class="link" data-pick="back" type="button">もどる</button>', "choose craft-page wide");
+    bindExtLinks(c.links);
     const b = await waitPick(flow);
     S.play("tap");
     if (b.dataset.pick === "back") return goBack(arg.back);
@@ -824,7 +826,8 @@
       '<div class="ws-about"><h2>' + r("この{工房|こうぼう}について") + "</h2><p>" + r(w.about || craft.description || "") + "</p>" +
         '<div class="ws-links">' +
           '<button class="ws-link" data-ext-site="video" type="button">' + r(video ? "{動画|どうが}を{見|み}る" : "{動画|どうが}（{準備中|じゅんびちゅう}）") + "</button>" +
-          '<button class="ws-link" data-ext-site="home" type="button">' + r(safeUrl(w.homepage) ? "ホームページ" : "ホームページ（{準備中|じゅんびちゅう}）") + "</button>" +
+          '<button class="ws-link" data-ext-site="home" type="button">' + r(safeUrl(w.homepage) ? (w.homepageName || "ホームページ") : "ホームページ（{準備中|じゅんびちゅう}）") + "</button>" +
+          extLinkButtons(w.links) +
         "</div></div>" +
       '<button class="link" data-pick="back" type="button">もどる</button>', "choose workshop-screen wide");
     // ゲームの時間を選ぶ（選んだあと、すぐに「修行する」を押せるように、ほかのボタンとは別に受けつける）
@@ -844,9 +847,10 @@
     screen.querySelectorAll("[data-ext-site]").forEach(function (b) {
       b.addEventListener("click", function () {
         if (b.dataset.extSite === "video") openExt(video ? (video.title || "{動画|どうが}") : "{動画|どうが}", video && video.url, "YouTube");
-        else openExt(w.name + "のホームページ", w.homepage, "home");
+        else openExt(w.name + (w.homepageName ? "：" + w.homepageName : "のホームページ"), w.homepage, "home");
       });
     });
+    bindExtLinks(w.links, w.name + "：");
     const b = await waitPick(flow);
     S.play("tap");
     if (b.dataset.pick === "back") return run(cityScreen, w.city);
@@ -1733,6 +1737,18 @@
     if (l) openExt(l.site || l.name, l.url, p[0]);
   });
   // 「ゲームの外のページをひらきます」の板。開くのは「ひらく」を押したときだけ（kind：shop・workshop・YouTube・home）
+  // そのほかのページのボタン（工房・工芸の links。{ name, url }）。押すと「ゲームの外のページをひらきます」の板
+  function extLinkButtons(list) {
+    return (list || []).filter(function (l) { return safeUrl(l.url); }).map(function (l, i) {
+      return '<button class="ws-link" data-ext-link="' + i + '" type="button">' + r(l.name) + "</button>";
+    }).join("");
+  }
+  function bindExtLinks(list, prefix) {
+    const ok = (list || []).filter(function (l) { return safeUrl(l.url); });
+    screen.querySelectorAll("[data-ext-link]").forEach(function (b) {
+      b.addEventListener("click", function () { const l = ok[Number(b.dataset.extLink)]; openExt((prefix || "") + l.name, l.url, "home"); });
+    });
+  }
   function openExt(site, link, kind) {
     const url = safeUrl(link);
     const note = {
